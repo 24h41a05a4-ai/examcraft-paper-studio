@@ -45,14 +45,6 @@ export const Route = createFileRoute("/_authenticated/create-paper")({
   component: CreatePaperPage,
 });
 
-const EXAM_TYPES = [
-  "Mid-term examination",
-  "Semester end examination",
-  "Internal assessment",
-  "Unit test",
-  "Model examination",
-];
-const OTHER = "other";
 const isPdf = (file: File) => file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
 const DIFFICULTY_CHOICES: DifficultyChoice[] = ["mixed", "easy", "medium", "hard"];
 
@@ -67,8 +59,9 @@ function CreatePaperPage() {
 
   const [collegeName, setCollegeName] = useState(profile.college_name);
   const [branch, setBranch] = useState("");
-  const [examChoice, setExamChoice] = useState(EXAM_TYPES[0] ?? OTHER);
-  const [examOther, setExamOther] = useState("");
+  const [examTitle, setExamTitle] = useState("");
+  const [subject, setSubject] = useState("");
+  const [duration, setDuration] = useState("3 hours");
   const [totalMarks, setTotalMarks] = useState("50");
   const [shortMarks, setShortMarks] = useState("2");
   const [longMarks, setLongMarks] = useState("10");
@@ -139,7 +132,9 @@ function CreatePaperPage() {
       details: {
         collegeName: collegeName.trim(),
         branch: branch.trim(),
-        examType: examChoice === OTHER ? examOther.trim() : examChoice,
+        examType: examTitle.trim(),
+        subject: subject.trim(),
+        duration: duration.trim(),
         totalMarks: total,
       },
       sections: result.sections
@@ -202,27 +197,20 @@ function CreatePaperPage() {
             <Input id="college" required maxLength={150} value={collegeName} onChange={(e) => setCollegeName(e.target.value)} />
           </div>
           <div className="space-y-1.5 lg:col-span-3">
-            <Label htmlFor="branch">Branch</Label>
-            <Input id="branch" required maxLength={150} placeholder="Computer Science and Engineering" value={branch} onChange={(e) => setBranch(e.target.value)} />
+            <Label htmlFor="examTitle">Examination</Label>
+            <Input id="examTitle" required maxLength={200} placeholder="II B.Tech I Semester Regular/Supplementary Examinations (BR23), November - 2025" value={examTitle} onChange={(e) => setExamTitle(e.target.value)} />
           </div>
           <div className="space-y-1.5 lg:col-span-3">
-            <Label htmlFor="examType">Type of examination</Label>
-            <Select value={examChoice} onValueChange={setExamChoice}>
-              <SelectTrigger id="examType" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {EXAM_TYPES.map((t) => (
-                  <SelectItem key={t} value={t}>
-                    {t}
-                  </SelectItem>
-                ))}
-                <SelectItem value={OTHER}>Other…</SelectItem>
-              </SelectContent>
-            </Select>
-            {examChoice === OTHER ? (
-              <Input aria-label="Type of examination" required maxLength={100} placeholder="Type of examination" value={examOther} onChange={(e) => setExamOther(e.target.value)} />
-            ) : null}
+            <Label htmlFor="subject">Subject</Label>
+            <Input id="subject" required maxLength={200} placeholder="Object Oriented Programming Through Java" value={subject} onChange={(e) => setSubject(e.target.value)} />
+          </div>
+          <div className="space-y-1.5 lg:col-span-3">
+            <Label htmlFor="branch">Branch</Label>
+            <Input id="branch" required maxLength={150} placeholder="CSE, IT, AI & DS, AI & ML" value={branch} onChange={(e) => setBranch(e.target.value)} />
+          </div>
+          <div className="space-y-1.5 lg:col-span-3">
+            <Label htmlFor="duration">Time</Label>
+            <Input id="duration" required maxLength={40} placeholder="3 hours" value={duration} onChange={(e) => setDuration(e.target.value)} />
           </div>
           <div className="space-y-1.5 lg:col-span-3">
             <Label htmlFor="difficulty">Difficulty</Label>
@@ -245,9 +233,9 @@ function CreatePaperPage() {
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1.5 sm:col-span-2 lg:col-span-6">
-            <Label htmlFor="total">Total marks</Label>
-            <Input id="total" type="number" inputMode="numeric" required min={1} max={1000} className="max-w-40" value={totalMarks} onChange={(e) => setTotalMarks(e.target.value)} />
+          <div className="space-y-1.5 lg:col-span-3">
+            <Label htmlFor="total">Max marks</Label>
+            <Input id="total" type="number" inputMode="numeric" required min={1} max={1000} value={totalMarks} onChange={(e) => setTotalMarks(e.target.value)} />
           </div>
           <fieldset className="grid grid-cols-2 gap-3 rounded-md border border-border p-4 lg:col-span-3">
             <legend className="px-1 text-sm font-medium">Short questions</legend>

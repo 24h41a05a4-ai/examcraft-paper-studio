@@ -6,6 +6,8 @@ export interface PaperDetails {
   collegeName: string;
   branch: string;
   examType: string;
+  subject: string;
+  duration: string;
   totalMarks: number;
 }
 
@@ -71,6 +73,10 @@ export function QuestionPaper({
   sections: PaperSectionQuestions[];
 }) {
   const titles = [template.twoMarkSectionTitle, template.tenMarkSectionTitle];
+  // Time, marks and subject are typed in by the examiner, so the reference's blanks for them are dropped.
+  const extraFields = template.infoFields.filter(
+    (label) => !/time|duration|marks/i.test(label) && !/^(subject|course|branch|department)( name| title)?$/i.test(label.trim()),
+  );
   let next = 1;
   const left = template.headerAlign === "left";
   return (
@@ -105,22 +111,26 @@ export function QuestionPaper({
           >
             {details.collegeName}
           </h2>
-          <p className="mt-2 text-lg font-medium">{details.branch}</p>
-          <p className="mt-1 text-base font-medium tracking-wide">{details.examType}</p>
+          <p className="mt-2 text-base font-medium">{details.examType}</p>
+          <p className="mt-1 text-lg font-semibold">{details.subject}</p>
+          <p className="text-base">({details.branch})</p>
         </header>
 
-        <dl className="mt-3 grid grid-cols-1 gap-x-10 gap-y-2 text-sm font-medium sm:grid-cols-2 print:grid-cols-2">
-          {template.infoFields.map((label) => (
-            <div key={label} className="flex items-end gap-2">
-              <dt className="shrink-0">{label}:</dt>
-              <dd className="h-4 flex-1 border-b border-dotted border-paper-ink/60" />
-            </div>
-          ))}
-          <div className="flex gap-2">
-            <dt>Maximum marks:</dt>
-            <dd>{details.totalMarks}</dd>
-          </div>
-        </dl>
+        <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-10 gap-y-1 font-medium">
+          <p>Time: {details.duration}</p>
+          <p>Max Marks: {details.totalMarks}</p>
+        </div>
+
+        {extraFields.length > 0 ? (
+          <dl className="mt-3 grid grid-cols-1 gap-x-10 gap-y-2 text-sm font-medium sm:grid-cols-2 print:grid-cols-2">
+            {extraFields.map((label) => (
+              <div key={label} className="flex items-end gap-2">
+                <dt className="shrink-0">{label}:</dt>
+                <dd className="h-4 flex-1 border-b border-dotted border-paper-ink/60" />
+              </div>
+            ))}
+          </dl>
+        ) : null}
 
         {template.generalInstructions.length > 0 ? (
           <ul className="mt-4 list-disc space-y-1 pl-5 text-sm italic">
