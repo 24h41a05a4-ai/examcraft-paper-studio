@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { QuestionPaper, type PaperDetails, type PaperSectionQuestions } from "@/components/question-paper";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -71,6 +72,9 @@ function CreatePaperPage() {
   const [longMarks, setLongMarks] = useState(String(start.longMarks));
   const [twoCount, setTwoCount] = useState(String(start.shortCount));
   const [tenCount, setTenCount] = useState(String(start.longCount));
+  // The OR choice follows the reference paper; a reference read before choices were looked for gets it on long questions.
+  const [shortChoice, setShortChoice] = useState(profile.paper_template?.shortChoice ?? false);
+  const [longChoice, setLongChoice] = useState(profile.paper_template?.longChoice || !fromReference);
   const [difficulty, setDifficulty] = useState<DifficultyChoice>("mixed");
   const [error, setError] = useState<string | null>(null);
   const [paper, setPaper] = useState<Paper | null>(null);
@@ -82,6 +86,8 @@ function CreatePaperPage() {
 
   /** Fills in the number of questions and marks the way the reference paper has them. */
   function followReference(t: PaperTemplate) {
+    setShortChoice(t.shortChoice);
+    setLongChoice(t.longChoice);
     const s = referenceStructure(t);
     if (!s) return;
     setShortMarks(String(s.shortMarks));
@@ -125,8 +131,8 @@ function CreatePaperPage() {
   const marksA = Math.min(100, Math.max(1, Math.floor(Number(shortMarks) || 0)));
   const marksB = Math.min(100, Math.max(1, Math.floor(Number(longMarks) || 0)));
   const wanted = [
-    { kind: "short" as const, marks: marksA, count: two, alternatives: template?.shortChoice ? 2 : 1 },
-    { kind: "long" as const, marks: marksB, count: ten, alternatives: template?.longChoice ? 2 : 1 },
+    { kind: "short" as const, marks: marksA, count: two, alternatives: shortChoice ? 2 : 1 },
+    { kind: "long" as const, marks: marksB, count: ten, alternatives: longChoice ? 2 : 1 },
   ];
   const sum = paperMarks(wanted);
 
@@ -276,9 +282,13 @@ function CreatePaperPage() {
               <Label htmlFor="two">Number of {marksA}-mark questions</Label>
               <Input id="two" type="number" inputMode="numeric" required min={0} max={200} value={twoCount} onChange={(e) => setTwoCount(e.target.value)} />
             </div>
-            {template?.shortChoice ? (
+            <label className="col-span-2 flex items-center gap-2 text-sm font-medium">
+              <Checkbox checked={shortChoice} onCheckedChange={(v) => setShortChoice(v === true)} />
+              Give an OR choice for each question
+            </label>
+            {shortChoice ? (
               <p className="col-span-2 text-sm text-muted-foreground">
-                Your reference paper gives an OR choice here, so each of the {two} questions comes with an OR question: {two * 2} are printed and the student answers {two}.
+                Each of the {two} questions comes with an OR question: {two * 2} are printed and the student answers {two}.
               </p>
             ) : null}
           </fieldset>
@@ -292,9 +302,13 @@ function CreatePaperPage() {
               <Label htmlFor="ten">Number of {marksB}-mark questions</Label>
               <Input id="ten" type="number" inputMode="numeric" required min={0} max={100} value={tenCount} onChange={(e) => setTenCount(e.target.value)} />
             </div>
-            {template?.longChoice ? (
+            <label className="col-span-2 flex items-center gap-2 text-sm font-medium">
+              <Checkbox checked={longChoice} onCheckedChange={(v) => setLongChoice(v === true)} />
+              Give an OR choice for each question
+            </label>
+            {longChoice ? (
               <p className="col-span-2 text-sm text-muted-foreground">
-                Your reference paper gives an OR choice here, so each of the {ten} questions comes with an OR question: {ten * 2} are printed and the student answers {ten}.
+                Each of the {ten} questions comes with an OR question: {ten * 2} are printed and the student answers {ten}.
               </p>
             ) : null}
           </fieldset>
