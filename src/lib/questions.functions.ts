@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { extractQuestionsFromText } from "./extract-questions.server";
+import { templateFromPicture } from "./paper-template.server";
 
 export const importQuestionsFromText = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -33,4 +34,32 @@ export const importQuestionsFromText = createServerFn({ method: "POST" })
       return { ok: false as const, error: "The questions were read but could not be saved. Please try again." };
     }
     return { ok: true as const, added: result.questions.length };
+  });
+
+export const saveTemplateFromPicture = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        imageDataUrl: z
+          .string()
+          .max(3_000_000)
+          .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const result = await templateFromPicture(data.imageDataUrl);
+    if (!result.ok) return { ok: false as const, error: result.error };
+
+    const { error } = await context.supabase.from("profiles").upsert({
+      id: context.userId,
+      paper_template: result.template,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) {
+      console.error("Saving the template failed", error);
+      return { ok: false as const, error: "The layout was read but could not be saved. Please try again." };
+    }
+    return { ok: true as const };
   });

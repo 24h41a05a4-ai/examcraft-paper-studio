@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+import { questionNumber, type PaperTemplate } from "@/lib/paper-template";
 import type { BankQuestion } from "@/lib/pick-questions";
 
 export interface PaperDetails {
@@ -7,33 +9,46 @@ export interface PaperDetails {
   totalMarks: number;
 }
 
+const RULES = { none: "", single: "border-paper-ink", double: "border-double border-paper-ink" } as const;
+
 function Section({
+  template,
   title,
   marks,
   startAt,
   questions,
 }: {
+  template: PaperTemplate;
   title: string;
   marks: number;
   startAt: number;
   questions: BankQuestion[];
 }) {
   if (questions.length === 0) return null;
+  const centered = template.sectionTitleAlign === "center";
+  const showMarks = template.marksPosition === "right";
   return (
     <section className="mt-8">
-      <div className="flex items-baseline justify-between gap-4 border-b border-paper-ink/40 pb-1">
-        <h3 className="text-lg font-semibold tracking-wide uppercase">{title}</h3>
-        <p className="shrink-0 text-sm font-medium">
-          {questions.length} × {marks} = {questions.length * marks} marks
-        </p>
+      <div className={cn("flex flex-wrap items-baseline gap-x-4", centered ? "justify-center" : "justify-between")}>
+        <h3 className="text-lg font-semibold tracking-wide">{title}</h3>
+        {template.showSectionMarks ? (
+          <p className="shrink-0 text-sm font-medium">
+            ({questions.length} × {marks} = {questions.length * marks} Marks)
+          </p>
+        ) : null}
       </div>
-      <p className="mt-1 text-sm italic">Answer all questions. Each question carries {marks} marks.</p>
       <ol className="mt-4 space-y-3">
         {questions.map((q, i) => (
-          <li key={q.id} className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto] gap-2 break-inside-avoid">
-            <span className="font-medium">{startAt + i}.</span>
+          <li
+            key={q.id}
+            className={cn(
+              "grid gap-2 break-inside-avoid",
+              showMarks ? "grid-cols-[2.75rem_minmax(0,1fr)_auto]" : "grid-cols-[2.75rem_minmax(0,1fr)]",
+            )}
+          >
+            <span className="font-medium">{questionNumber(template.numbering, startAt + i)}</span>
             <span className="whitespace-pre-line">{q.question_text}</span>
-            <span className="text-sm">({marks})</span>
+            {showMarks ? <span className="text-sm">({marks})</span> : null}
           </li>
         ))}
       </ol>
@@ -42,30 +57,84 @@ function Section({
 }
 
 export function QuestionPaper({
+  template,
   details,
   twoMark,
   tenMark,
 }: {
+  template: PaperTemplate;
   details: PaperDetails;
   twoMark: BankQuestion[];
   tenMark: BankQuestion[];
 }) {
+  const left = template.headerAlign === "left";
   return (
-    <article className="mx-auto max-w-[210mm] bg-paper px-8 py-10 font-serif text-paper-ink shadow-sheet sm:px-14 sm:py-14 print:max-w-none print:p-0 print:shadow-none">
-      <header className="border-b-2 border-double border-paper-ink pb-4 text-center">
-        <h2 className="text-2xl leading-tight font-bold tracking-wide uppercase sm:text-3xl">
-          {details.collegeName}
-        </h2>
-        <p className="mt-2 text-lg font-medium">{details.branch}</p>
-        <p className="mt-1 text-base tracking-widest uppercase">{details.examType}</p>
-      </header>
-      <div className="mt-3 flex items-baseline justify-between gap-4 text-sm font-medium">
-        <p>Questions: {twoMark.length + tenMark.length}</p>
-        <p>Maximum marks: {details.totalMarks}</p>
+    <article
+      className={cn(
+        "mx-auto max-w-[210mm] bg-paper p-6 text-paper-ink shadow-sheet sm:p-10 print:max-w-none print:p-0 print:shadow-none",
+        template.font === "serif" ? "font-serif" : "font-sans",
+      )}
+    >
+      <div
+        className={cn(
+          template.pageBorder === "single" && "border p-5 sm:p-8",
+          template.pageBorder === "double" && "border-4 p-5 sm:p-8",
+          RULES[template.pageBorder],
+        )}
+      >
+        <header
+          className={cn(
+            "pb-4",
+            left ? "text-left" : "text-center",
+            template.headerDivider === "single" && "border-b",
+            template.headerDivider === "double" && "border-b-4",
+            RULES[template.headerDivider],
+          )}
+        >
+          <h2
+            className={cn(
+              "text-2xl leading-tight font-bold tracking-wide sm:text-3xl",
+              template.font === "sans" && "font-sans",
+              template.collegeNameUppercase && "uppercase",
+            )}
+          >
+            {details.collegeName}
+          </h2>
+          <p className="mt-2 text-lg font-medium">{details.branch}</p>
+          <p className="mt-1 text-base font-medium tracking-wide">{details.examType}</p>
+        </header>
+
+        <dl className="mt-3 grid grid-cols-1 gap-x-10 gap-y-2 text-sm font-medium sm:grid-cols-2 print:grid-cols-2">
+          {template.infoFields.map((label) => (
+            <div key={label} className="flex items-end gap-2">
+              <dt className="shrink-0">{label}:</dt>
+              <dd className="h-4 flex-1 border-b border-dotted border-paper-ink/60" />
+            </div>
+          ))}
+          <div className="flex gap-2">
+            <dt>Maximum marks:</dt>
+            <dd>{details.totalMarks}</dd>
+          </div>
+        </dl>
+
+        {template.generalInstructions.length > 0 ? (
+          <ul className="mt-4 list-disc space-y-1 pl-5 text-sm italic">
+            {template.generalInstructions.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        ) : null}
+
+        <Section template={template} title={template.twoMarkSectionTitle} marks={2} startAt={1} questions={twoMark} />
+        <Section
+          template={template}
+          title={template.tenMarkSectionTitle}
+          marks={10}
+          startAt={twoMark.length + 1}
+          questions={tenMark}
+        />
+        {template.footerText ? <p className="mt-10 text-center text-sm tracking-[0.3em]">{template.footerText}</p> : null}
       </div>
-      <Section title="Part A" marks={2} startAt={1} questions={twoMark} />
-      <Section title="Part B" marks={10} startAt={twoMark.length + 1} questions={tenMark} />
-      <p className="mt-10 text-center text-sm tracking-[0.4em]">* * *</p>
     </article>
   );
 }

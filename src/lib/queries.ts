@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
+import { parsePaperTemplate } from "./paper-template";
 
 export const QUESTION_LIMIT = 1000;
 
@@ -23,9 +24,13 @@ export const profileQueryOptions = queryOptions({
   queryFn: async () => {
     const { data, error } = await supabase
       .from("profiles")
-      .select("full_name, college_name")
+      .select("full_name, college_name, paper_template")
       .maybeSingle();
     if (error) throw error;
-    return data ?? { full_name: "", college_name: "" };
+    return {
+      full_name: data?.full_name ?? "",
+      college_name: data?.college_name ?? "",
+      paper_template: parsePaperTemplate(data?.paper_template),
+    };
   },
 });

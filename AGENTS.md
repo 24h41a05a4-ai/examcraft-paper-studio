@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- AI reading (questions from PDF text, paper layout from a picture) runs only in `src/lib/*.server.ts`, called from `createServerFn`s behind `requireSupabaseAuth`: the gateway key is server-only and bills the workspace.
+- PDF text and picture resizing happen in the browser (`src/lib/pdf-text.ts`, `src/lib/picture.ts`), loaded inside event handlers: the server runtime has no PDF or canvas support.
+- Question picking and marks rules stay in pure functions in `src/lib/pick-questions.ts` with tests in `src/test/`: they are the rules the examiner relies on.

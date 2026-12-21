@@ -1,7 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
-import { Printer, Shuffle } from "lucide-react";
+import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { useRef, useState, type FormEvent } from "react";
+import { ImageUp, Loader2, Printer, Shuffle } from "lucide-react";
+import { toast } from "sonner";
 
 import { QuestionPaper, type PaperDetails } from "@/components/question-paper";
 import { Button } from "@/components/ui/button";
@@ -15,7 +17,9 @@ import {
   type BankQuestion,
   type DifficultyChoice,
 } from "@/lib/pick-questions";
+import { pictureToJpegDataUrl } from "@/lib/picture";
 import { profileQueryOptions, questionsQueryOptions } from "@/lib/queries";
+import { saveTemplateFromPicture } from "@/lib/questions.functions";
 
 export const Route = createFileRoute("/_authenticated/create-paper")({
   head: () => ({
@@ -72,6 +76,34 @@ function CreatePaperPage() {
   const [error, setError] = useState<string | null>(null);
   const [paper, setPaper] = useState<Paper | null>(null);
 
+  const queryClient = useQueryClient();
+  const saveTemplate = useServerFn(saveTemplateFromPicture);
+  const pictureInput = useRef<HTMLInputElement>(null);
+  const template = profile.paper_template;
+
+  const uploadPicture = useMutation({
+    mutationFn: async (file: File) => {
+      const imageDataUrl = await pictureToJpegDataUrl(file);
+      const result = await saveTemplate({ data: { imageDataUrl } });
+      if (!result.ok) throw new Error(result.error);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: profileQueryOptions.queryKey });
+      toast.success("Your paper template now follows the reference picture.");
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "The picture could not be read."),
+    onSettled: () => {
+      if (pictureInput.current) pictureInput.current.value = "";
+    },
+  });
+
+  function handlePicture(file: File | undefined) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) return void toast.error("Please choose a picture (JPG or PNG).");
+    if (file.size > 15 * 1024 * 1024) return void toast.error("This picture is larger than 15 MB.");
+    uploadPicture.mutate(file);
+  }
+
   const two = Math.max(0, Math.floor(Number(twoCount) || 0));
   const ten = Math.max(0, Math.floor(Number(tenCount) || 0));
   const total = Math.floor(Number(totalMarks) || 0);
@@ -79,6 +111,9 @@ function CreatePaperPage() {
 
   function generate() {
     setError(null);
+    if (!template) {
+      return setError("Upload a reference picture of a question paper first. The template is made from it.");
+    }
     if (two + ten === 0) return setError("Enter how many 2-mark and 10-mark questions the paper needs.");
     if (sum !== total) {
       return setError(
@@ -120,6 +155,37 @@ function CreatePaperPage() {
         </p>
 
         <form onSubmit={handleSubmit} className="mt-6 grid gap-4 rounded-lg border border-border bg-card p-6 sm:grid-cols-2 lg:grid-cols-6">
+          <div className="rounded-md border border-dashed border-input p-4 sm:col-span-2 lg:col-span-6">
+            <label htmlFor="picture" className="font-serif text-lg font-semibold">
+              Reference picture for the template
+            </label>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Upload a photo or scan of a question paper. The new paper copies its layout — header, sections,
+              numbering and borders — but not its wording.
+            </p>
+            <input
+              ref={pictureInput}
+              id="picture"
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              disabled={uploadPicture.isPending}
+              onChange={(e) => handlePicture(e.target.files?.[0])}
+            />
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <Button type="button" variant="secondary" disabled={uploadPicture.isPending} onClick={() => pictureInput.current?.click()}>
+                {uploadPicture.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <ImageUp aria-hidden="true" />}
+                {template ? "Replace picture" : "Choose picture"}
+              </Button>
+              <p role="status" className="text-sm text-muted-foreground">
+                {uploadPicture.isPending
+                  ? "Reading the layout…"
+                  : template
+                    ? "Template ready — made from your reference picture."
+                    : "No reference picture yet."}
+              </p>
+            </div>
+          </div>
           <div className="space-y-1.5 lg:col-span-3">
             <Label htmlFor="college">College name</Label>
             <Input id="college" required maxLength={150} value={collegeName} onChange={(e) => setCollegeName(e.target.value)} />
@@ -202,9 +268,9 @@ function CreatePaperPage() {
         </form>
       </div>
 
-      {paper ? (
+      {paper && template ? (
         <div className="mt-8 print:mt-0">
-          <QuestionPaper details={paper.details} twoMark={paper.twoMark} tenMark={paper.tenMark} />
+          <QuestionPaper template={template} details={paper.details} twoMark={paper.twoMark} tenMark={paper.tenMark} />
         </div>
       ) : null}
     </div>
