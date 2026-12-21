@@ -61,6 +61,7 @@ function CreatePaperPage() {
   const [branch, setBranch] = useState("");
   const [examTitle, setExamTitle] = useState("");
   const [subject, setSubject] = useState("");
+  const [courseCode, setCourseCode] = useState("");
   const [duration, setDuration] = useState("3 hours");
   const [totalMarks, setTotalMarks] = useState("50");
   const [shortMarks, setShortMarks] = useState("2");
@@ -134,6 +135,7 @@ function CreatePaperPage() {
         branch: branch.trim(),
         examType: examTitle.trim(),
         subject: subject.trim(),
+        courseCode: courseCode.trim(),
         duration: duration.trim(),
         totalMarks: total,
       },
@@ -203,6 +205,10 @@ function CreatePaperPage() {
           <div className="space-y-1.5 lg:col-span-3">
             <Label htmlFor="subject">Subject</Label>
             <Input id="subject" required maxLength={200} placeholder="Object Oriented Programming Through Java" value={subject} onChange={(e) => setSubject(e.target.value)} />
+          </div>
+          <div className="space-y-1.5 lg:col-span-3">
+            <Label htmlFor="courseCode">Course code</Label>
+            <Input id="courseCode" required maxLength={40} placeholder="23CS3T01" value={courseCode} onChange={(e) => setCourseCode(e.target.value)} />
           </div>
           <div className="space-y-1.5 lg:col-span-3">
             <Label htmlFor="branch">Branch</Label>

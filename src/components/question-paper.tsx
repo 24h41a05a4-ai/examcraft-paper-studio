@@ -7,6 +7,7 @@ export interface PaperDetails {
   branch: string;
   examType: string;
   subject: string;
+  courseCode: string;
   duration: string;
   totalMarks: number;
 }
@@ -75,7 +76,7 @@ export function QuestionPaper({
   const titles = [template.twoMarkSectionTitle, template.tenMarkSectionTitle];
   // Time, marks and subject are typed in by the examiner, so the reference's blanks for them are dropped.
   const extraFields = template.infoFields.filter(
-    (label) => !/time|duration|marks/i.test(label) && !/^(subject|course|branch|department)( name| title)?$/i.test(label.trim()),
+    (label) => !/time|duration|marks|code/i.test(label) && !/^(subject|course|branch|department)( name| title)?$/i.test(label.trim()),
   );
   let next = 1;
   const left = template.headerAlign === "left";
@@ -93,6 +94,7 @@ export function QuestionPaper({
           RULES[template.pageBorder],
         )}
       >
+        <p className="mb-3 text-sm font-semibold">Course Code: {details.courseCode}</p>
         <header
           className={cn(
             "pb-4",
