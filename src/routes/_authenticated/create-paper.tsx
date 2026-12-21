@@ -1,0 +1,212 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { useState, type FormEvent } from "react";
+import { Printer, Shuffle } from "lucide-react";
+
+import { QuestionPaper, type PaperDetails } from "@/components/question-paper";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  DIFFICULTY_LABELS,
+  paperMarks,
+  pickQuestions,
+  type BankQuestion,
+  type DifficultyChoice,
+} from "@/lib/pick-questions";
+import { profileQueryOptions, questionsQueryOptions } from "@/lib/queries";
+
+export const Route = createFileRoute("/_authenticated/create-paper")({
+  head: () => ({
+    meta: [
+      { title: "Create a question paper — Exam Paper Generator" },
+      { name: "description", content: "Enter the paper details and get a question paper picked at random from your question bank." },
+      { property: "og:title", content: "Create a question paper — Exam Paper Generator" },
+      { property: "og:description", content: "Enter the paper details and get a question paper picked at random from your question bank." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  loader: async ({ context }) => {
+    await Promise.all([
+      context.queryClient.ensureQueryData(questionsQueryOptions),
+      context.queryClient.ensureQueryData(profileQueryOptions),
+    ]);
+  },
+  errorComponent: () => (
+    <p className="text-destructive">This page could not be loaded. Please reload the page.</p>
+  ),
+  notFoundComponent: () => <p>Page not found.</p>,
+  component: CreatePaperPage,
+});
+
+const EXAM_TYPES = [
+  "Mid-term examination",
+  "Semester end examination",
+  "Internal assessment",
+  "Unit test",
+  "Model examination",
+];
+const OTHER = "other";
+const DIFFICULTY_CHOICES: DifficultyChoice[] = ["mixed", "easy", "medium", "hard"];
+
+interface Paper {
+  details: PaperDetails;
+  twoMark: BankQuestion[];
+  tenMark: BankQuestion[];
+}
+
+function CreatePaperPage() {
+  const { data: questions } = useSuspenseQuery(questionsQueryOptions);
+  const { data: profile } = useSuspenseQuery(profileQueryOptions);
+
+  const [collegeName, setCollegeName] = useState(profile.college_name);
+  const [branch, setBranch] = useState("");
+  const [examChoice, setExamChoice] = useState(EXAM_TYPES[0] ?? OTHER);
+  const [examOther, setExamOther] = useState("");
+  const [totalMarks, setTotalMarks] = useState("50");
+  const [twoCount, setTwoCount] = useState("10");
+  const [tenCount, setTenCount] = useState("3");
+  const [difficulty, setDifficulty] = useState<DifficultyChoice>("mixed");
+  const [error, setError] = useState<string | null>(null);
+  const [paper, setPaper] = useState<Paper | null>(null);
+
+  const two = Math.max(0, Math.floor(Number(twoCount) || 0));
+  const ten = Math.max(0, Math.floor(Number(tenCount) || 0));
+  const total = Math.floor(Number(totalMarks) || 0);
+  const sum = paperMarks(two, ten);
+
+  function generate() {
+    setError(null);
+    if (two + ten === 0) return setError("Enter how many 2-mark and 10-mark questions the paper needs.");
+    if (sum !== total) {
+      return setError(
+        `${two} questions of 2 marks and ${ten} questions of 10 marks add up to ${sum} marks, but the total marks are ${total}. Change the total or the number of questions.`,
+      );
+    }
+    const result = pickQuestions(questions, { twoMarkCount: two, tenMarkCount: ten, difficulty });
+    if (!result.ok) {
+      setPaper(null);
+      return setError(result.error);
+    }
+    setPaper({
+      details: {
+        collegeName: collegeName.trim(),
+        branch: branch.trim(),
+        examType: examChoice === OTHER ? examOther.trim() : examChoice,
+        totalMarks: total,
+      },
+      twoMark: result.twoMark,
+      tenMark: result.tenMark,
+    });
+  }
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    generate();
+  }
+
+  return (
+    <div>
+      <div className="print:hidden">
+        <h1 className="text-3xl font-semibold">Create a question paper</h1>
+        <p className="mt-1 text-muted-foreground">
+          Questions are picked at random from the {questions.length} in your{" "}
+          <Link to="/questions" className="font-medium text-primary underline-offset-4 hover:underline">
+            question bank
+          </Link>
+          .
+        </p>
+
+        <form onSubmit={handleSubmit} className="mt-6 grid gap-4 rounded-lg border border-border bg-card p-6 sm:grid-cols-2 lg:grid-cols-6">
+          <div className="space-y-1.5 lg:col-span-3">
+            <Label htmlFor="college">College name</Label>
+            <Input id="college" required maxLength={150} value={collegeName} onChange={(e) => setCollegeName(e.target.value)} />
+          </div>
+          <div className="space-y-1.5 lg:col-span-3">
+            <Label htmlFor="branch">Branch</Label>
+            <Input id="branch" required maxLength={150} placeholder="Computer Science and Engineering" value={branch} onChange={(e) => setBranch(e.target.value)} />
+          </div>
+          <div className="space-y-1.5 lg:col-span-3">
+            <Label htmlFor="examType">Type of examination</Label>
+            <Select value={examChoice} onValueChange={setExamChoice}>
+              <SelectTrigger id="examType" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {EXAM_TYPES.map((t) => (
+                  <SelectItem key={t} value={t}>
+                    {t}
+                  </SelectItem>
+                ))}
+                <SelectItem value={OTHER}>Other…</SelectItem>
+              </SelectContent>
+            </Select>
+            {examChoice === OTHER ? (
+              <Input aria-label="Type of examination" required maxLength={100} placeholder="Type of examination" value={examOther} onChange={(e) => setExamOther(e.target.value)} />
+            ) : null}
+          </div>
+          <div className="space-y-1.5 lg:col-span-3">
+            <Label htmlFor="difficulty">Difficulty</Label>
+            <Select
+              value={difficulty}
+              onValueChange={(v) => {
+                const choice = DIFFICULTY_CHOICES.find((d) => d === v);
+                if (choice) setDifficulty(choice);
+              }}
+            >
+              <SelectTrigger id="difficulty" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {DIFFICULTY_CHOICES.map((d) => (
+                  <SelectItem key={d} value={d}>
+                    {d === "mixed" ? "Mixed (all levels)" : DIFFICULTY_LABELS[d]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5 lg:col-span-2">
+            <Label htmlFor="total">Total marks</Label>
+            <Input id="total" type="number" inputMode="numeric" required min={2} max={1000} value={totalMarks} onChange={(e) => setTotalMarks(e.target.value)} />
+          </div>
+          <div className="space-y-1.5 lg:col-span-2">
+            <Label htmlFor="two">Number of 2-mark questions</Label>
+            <Input id="two" type="number" inputMode="numeric" required min={0} max={200} value={twoCount} onChange={(e) => setTwoCount(e.target.value)} />
+          </div>
+          <div className="space-y-1.5 lg:col-span-2">
+            <Label htmlFor="ten">Number of 10-mark questions</Label>
+            <Input id="ten" type="number" inputMode="numeric" required min={0} max={100} value={tenCount} onChange={(e) => setTenCount(e.target.value)} />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-6">
+            <Button type="submit">
+              <Shuffle aria-hidden="true" />
+              {paper ? "Pick again" : "Generate question paper"}
+            </Button>
+            {paper ? (
+              <Button type="button" variant="outline" onClick={() => window.print()}>
+                <Printer aria-hidden="true" />
+                Print or save as PDF
+              </Button>
+            ) : null}
+            <p className="text-sm text-muted-foreground">Questions add up to {sum} marks.</p>
+          </div>
+          {error ? (
+            <p role="alert" className="rounded-md border border-destructive/40 p-3 text-sm text-destructive sm:col-span-2 lg:col-span-6">
+              {error}
+            </p>
+          ) : null}
+        </form>
+      </div>
+
+      {paper ? (
+        <div className="mt-8 print:mt-0">
+          <QuestionPaper details={paper.details} twoMark={paper.twoMark} tenMark={paper.tenMark} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
