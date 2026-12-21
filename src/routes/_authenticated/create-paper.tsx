@@ -16,7 +16,8 @@ import {
   pickQuestions,
   type DifficultyChoice,
 } from "@/lib/pick-questions";
-import { pdfFirstPageToJpegDataUrl } from "@/lib/pdf-text";
+import { referenceStructure, type PaperTemplate } from "@/lib/paper-template";
+import { pdfPagesToJpegDataUrl } from "@/lib/pdf-text";
 import { pictureToJpegDataUrl } from "@/lib/picture";
 import { profileQueryOptions, questionsQueryOptions } from "@/lib/queries";
 import { saveTemplateFromPicture } from "@/lib/questions.functions";
@@ -63,11 +64,13 @@ function CreatePaperPage() {
   const [subject, setSubject] = useState("");
   const [courseCode, setCourseCode] = useState("");
   const [duration, setDuration] = useState("3 hours");
-  const [totalMarks, setTotalMarks] = useState("50");
-  const [shortMarks, setShortMarks] = useState("2");
-  const [longMarks, setLongMarks] = useState("10");
-  const [twoCount, setTwoCount] = useState("10");
-  const [tenCount, setTenCount] = useState("3");
+  const fromReference = profile.paper_template ? referenceStructure(profile.paper_template) : null;
+  const start = fromReference ?? { shortCount: 10, shortMarks: 2, longCount: 3, longMarks: 10 };
+  const [totalMarks, setTotalMarks] = useState(String(start.shortCount * start.shortMarks + start.longCount * start.longMarks));
+  const [shortMarks, setShortMarks] = useState(String(start.shortMarks));
+  const [longMarks, setLongMarks] = useState(String(start.longMarks));
+  const [twoCount, setTwoCount] = useState(String(start.shortCount));
+  const [tenCount, setTenCount] = useState(String(start.longCount));
   const [difficulty, setDifficulty] = useState<DifficultyChoice>("mixed");
   const [error, setError] = useState<string | null>(null);
   const [paper, setPaper] = useState<Paper | null>(null);
@@ -77,15 +80,29 @@ function CreatePaperPage() {
   const pictureInput = useRef<HTMLInputElement>(null);
   const template = profile.paper_template;
 
+  /** Fills in the number of questions and marks the way the reference paper has them. */
+  function followReference(t: PaperTemplate) {
+    const s = referenceStructure(t);
+    if (!s) return;
+    setShortMarks(String(s.shortMarks));
+    setLongMarks(String(s.longMarks));
+    setTwoCount(String(s.shortCount));
+    setTenCount(String(s.longCount));
+    setTotalMarks(String(s.shortCount * s.shortMarks + s.longCount * s.longMarks));
+  }
+
   const uploadPicture = useMutation({
     mutationFn: async (file: File) => {
-      const imageDataUrl = isPdf(file) ? await pdfFirstPageToJpegDataUrl(file) : await pictureToJpegDataUrl(file);
+      const imageDataUrl = isPdf(file) ? await pdfPagesToJpegDataUrl(file) : await pictureToJpegDataUrl(file);
       const result = await saveTemplate({ data: { imageDataUrl } });
       if (!result.ok) throw new Error(result.error);
+      return result.template;
     },
-    onSuccess: async () => {
+    onSuccess: async (saved) => {
+      followReference(saved);
+      setPaper(null);
       await queryClient.invalidateQueries({ queryKey: profileQueryOptions.queryKey });
-      toast.success("Your paper template now follows the reference exam paper.");
+      toast.success("Your paper now follows the reference exam paper: same layout, sections, choices and number of questions.");
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "The file could not be read."),
     onSettled: () => {
@@ -172,8 +189,8 @@ function CreatePaperPage() {
               Reference exam paper for the template
             </label>
             <p className="mt-1 text-sm text-muted-foreground">
-              Upload a picture or a PDF of an exam paper (the first page of a PDF is used). The new paper copies its layout — header, sections,
-              numbering and borders — but not its wording.
+              Upload a picture or a PDF of an exam paper (the first two pages of a PDF are used). The new paper keeps its structure — header,
+              sections, numbering, OR choices, and the number of questions and marks — with your own questions.
             </p>
             <input
               ref={pictureInput}
@@ -193,7 +210,9 @@ function CreatePaperPage() {
                 {uploadPicture.isPending
                   ? "Reading the layout…"
                   : template
-                    ? "Template ready — made from your reference exam paper."
+                    ? fromReference
+                      ? `Template ready — your reference has ${fromReference.shortCount} questions of ${fromReference.shortMarks} marks and ${fromReference.longCount} of ${fromReference.longMarks} marks${template.longChoice || template.shortChoice ? ", with OR choices" : ""}.`
+                      : "Template ready — made from your reference exam paper."
                     : "No reference exam paper yet."}
               </p>
             </div>
@@ -259,7 +278,7 @@ function CreatePaperPage() {
             </div>
             {template?.shortChoice ? (
               <p className="col-span-2 text-sm text-muted-foreground">
-                Your reference paper gives an OR choice here, so {two * 2} questions are picked and the student answers {two}.
+                Your reference paper gives an OR choice here, so each of the {two} questions comes with an OR question: {two * 2} are printed and the student answers {two}.
               </p>
             ) : null}
           </fieldset>
@@ -275,7 +294,7 @@ function CreatePaperPage() {
             </div>
             {template?.longChoice ? (
               <p className="col-span-2 text-sm text-muted-foreground">
-                Your reference paper gives an OR choice here, so {ten * 2} questions are picked and the student answers {ten}.
+                Your reference paper gives an OR choice here, so each of the {ten} questions comes with an OR question: {ten * 2} are printed and the student answers {ten}.
               </p>
             ) : null}
           </fieldset>

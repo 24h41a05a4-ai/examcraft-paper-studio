@@ -23,6 +23,8 @@ const INSTRUCTIONS = `You look at a picture of a printed exam question paper and
 - orLabel: that separator exactly as printed, e.g. "OR" or "(OR)". Use "(OR)" if the picture has no choice questions.
 - choiceNumbering: "separate" if the two alternatives carry different question numbers (2 OR 3), "shared" if they share one number with letters (2 a OR 2 b). Use "separate" if there are no choice questions.
 - unitHeadings: true if the long-answer questions are grouped under headings such as "UNIT-I", "UNIT-II".
+- shortCount and longCount: how many questions the student has to answer in the short-answer / long-answer section. An either-or pair counts as ONE, so five pairs of two alternatives is 5, not 10. Sub-parts of one question, such as 1 a) to 1 j), each count as one question when each carries its own marks. Use 0 if the section is missing or cannot be counted.
+- shortMarks and longMarks: the marks each of those questions carries, as a whole number. Use 0 if it cannot be told.
 - footerText: closing text at the end such as "*****" or "ALL THE BEST"; empty if none.
 If the picture is not a question paper, still return your best plain layout.`;
 
@@ -72,6 +74,10 @@ export async function templateFromPicture(imageDataUrl: string): Promise<Templat
               "orLabel",
               "choiceNumbering",
               "unitHeadings",
+              "shortCount",
+              "shortMarks",
+              "longCount",
+              "longMarks",
             ],
             properties: {
               font: { type: "string", enum: ["serif", "sans"] },
@@ -93,6 +99,10 @@ export async function templateFromPicture(imageDataUrl: string): Promise<Templat
               orLabel: { type: "string" },
               choiceNumbering: { type: "string", enum: ["separate", "shared"] },
               unitHeadings: { type: "boolean" },
+              shortCount: { type: "integer" },
+              shortMarks: { type: "integer" },
+              longCount: { type: "integer" },
+              longMarks: { type: "integer" },
             },
           },
         },
@@ -104,7 +114,15 @@ export async function templateFromPicture(imageDataUrl: string): Promise<Templat
       if (event.type === "response.output_text.delta") output += event.delta;
     }
 
-    const parsed = paperTemplateSchema.safeParse(JSON.parse(output));
+    const raw: unknown = JSON.parse(output);
+    if (typeof raw === "object" && raw !== null) {
+      const fields = raw as Record<string, unknown>;
+      for (const [key, max] of [["shortCount", 200], ["shortMarks", 100], ["longCount", 100], ["longMarks", 100]] as const) {
+        const n = Number(fields[key]);
+        fields[key] = Number.isFinite(n) ? Math.min(max, Math.max(0, Math.round(n))) : 0;
+      }
+    }
+    const parsed = paperTemplateSchema.safeParse(raw);
     if (!parsed.success) {
       console.error("Template reading returned an unexpected shape", parsed.error);
       return { ok: false, error: FAILED };

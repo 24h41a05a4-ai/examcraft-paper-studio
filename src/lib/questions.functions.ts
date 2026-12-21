@@ -61,5 +61,5 @@ export const saveTemplateFromPicture = createServerFn({ method: "POST" })
       console.error("Saving the template failed", error);
       return { ok: false as const, error: "The layout was read but could not be saved. Please try again." };
     }
-    return { ok: true as const };
+    return { ok: true as const, template: result.template };
   });
