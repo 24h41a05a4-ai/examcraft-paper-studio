@@ -5,7 +5,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { ImageUp, Loader2, Printer, Shuffle } from "lucide-react";
 import { toast } from "sonner";
 
-import { QuestionPaper, type PaperDetails } from "@/components/question-paper";
+import { QuestionPaper, type PaperDetails, type PaperSectionQuestions } from "@/components/question-paper";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,9 +14,9 @@ import {
   DIFFICULTY_LABELS,
   paperMarks,
   pickQuestions,
-  type BankQuestion,
   type DifficultyChoice,
 } from "@/lib/pick-questions";
+import { pdfFirstPageToJpegDataUrl } from "@/lib/pdf-text";
 import { pictureToJpegDataUrl } from "@/lib/picture";
 import { profileQueryOptions, questionsQueryOptions } from "@/lib/queries";
 import { saveTemplateFromPicture } from "@/lib/questions.functions";
@@ -53,12 +53,12 @@ const EXAM_TYPES = [
   "Model examination",
 ];
 const OTHER = "other";
+const isPdf = (file: File) => file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
 const DIFFICULTY_CHOICES: DifficultyChoice[] = ["mixed", "easy", "medium", "hard"];
 
 interface Paper {
   details: PaperDetails;
-  twoMark: BankQuestion[];
-  tenMark: BankQuestion[];
+  sections: PaperSectionQuestions[];
 }
 
 function CreatePaperPage() {
@@ -70,6 +70,8 @@ function CreatePaperPage() {
   const [examChoice, setExamChoice] = useState(EXAM_TYPES[0] ?? OTHER);
   const [examOther, setExamOther] = useState("");
   const [totalMarks, setTotalMarks] = useState("50");
+  const [shortMarks, setShortMarks] = useState("2");
+  const [longMarks, setLongMarks] = useState("10");
   const [twoCount, setTwoCount] = useState("10");
   const [tenCount, setTenCount] = useState("3");
   const [difficulty, setDifficulty] = useState<DifficultyChoice>("mixed");
@@ -83,15 +85,15 @@ function CreatePaperPage() {
 
   const uploadPicture = useMutation({
     mutationFn: async (file: File) => {
-      const imageDataUrl = await pictureToJpegDataUrl(file);
+      const imageDataUrl = isPdf(file) ? await pdfFirstPageToJpegDataUrl(file) : await pictureToJpegDataUrl(file);
       const result = await saveTemplate({ data: { imageDataUrl } });
       if (!result.ok) throw new Error(result.error);
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: profileQueryOptions.queryKey });
-      toast.success("Your paper template now follows the reference picture.");
+      toast.success("Your paper template now follows the reference exam paper.");
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "The picture could not be read."),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "The file could not be read."),
     onSettled: () => {
       if (pictureInput.current) pictureInput.current.value = "";
     },
@@ -99,28 +101,36 @@ function CreatePaperPage() {
 
   function handlePicture(file: File | undefined) {
     if (!file) return;
-    if (!file.type.startsWith("image/")) return void toast.error("Please choose a picture (JPG or PNG).");
-    if (file.size > 15 * 1024 * 1024) return void toast.error("This picture is larger than 15 MB.");
+    if (!file.type.startsWith("image/") && !isPdf(file)) {
+      return void toast.error("Please choose a picture (JPG or PNG) or a PDF.");
+    }
+    if (file.size > 20 * 1024 * 1024) return void toast.error("This file is larger than 20 MB.");
     uploadPicture.mutate(file);
   }
 
   const two = Math.max(0, Math.floor(Number(twoCount) || 0));
   const ten = Math.max(0, Math.floor(Number(tenCount) || 0));
   const total = Math.floor(Number(totalMarks) || 0);
-  const sum = paperMarks(two, ten);
+  const marksA = Math.min(100, Math.max(1, Math.floor(Number(shortMarks) || 0)));
+  const marksB = Math.min(100, Math.max(1, Math.floor(Number(longMarks) || 0)));
+  const wanted = [
+    { marks: marksA, count: two },
+    { marks: marksB, count: ten },
+  ];
+  const sum = paperMarks(wanted);
 
   function generate() {
     setError(null);
     if (!template) {
-      return setError("Upload a reference picture of a question paper first. The template is made from it.");
+      return setError("Upload a picture or PDF of an exam paper first. The template is made from it.");
     }
-    if (two + ten === 0) return setError("Enter how many 2-mark and 10-mark questions the paper needs.");
+    if (two + ten === 0) return setError("Enter how many questions each section needs.");
     if (sum !== total) {
       return setError(
-        `${two} questions of 2 marks and ${ten} questions of 10 marks add up to ${sum} marks, but the total marks are ${total}. Change the total or the number of questions.`,
+        `${two} questions of ${marksA} marks and ${ten} questions of ${marksB} marks add up to ${sum} marks, but the total marks are ${total}. Change the total or the number of questions.`,
       );
     }
-    const result = pickQuestions(questions, { twoMarkCount: two, tenMarkCount: ten, difficulty });
+    const result = pickQuestions(questions, { sections: wanted, difficulty });
     if (!result.ok) {
       setPaper(null);
       return setError(result.error);
@@ -132,8 +142,9 @@ function CreatePaperPage() {
         examType: examChoice === OTHER ? examOther.trim() : examChoice,
         totalMarks: total,
       },
-      twoMark: result.twoMark,
-      tenMark: result.tenMark,
+      sections: result.sections
+        .map((picked, i) => ({ marks: wanted[i]?.marks ?? 0, questions: picked }))
+        .filter((section) => section.questions.length > 0),
     });
   }
 
@@ -157,17 +168,17 @@ function CreatePaperPage() {
         <form onSubmit={handleSubmit} className="mt-6 grid gap-4 rounded-lg border border-border bg-card p-6 sm:grid-cols-2 lg:grid-cols-6">
           <div className="rounded-md border border-dashed border-input p-4 sm:col-span-2 lg:col-span-6">
             <label htmlFor="picture" className="font-serif text-lg font-semibold">
-              Reference picture for the template
+              Reference exam paper for the template
             </label>
             <p className="mt-1 text-sm text-muted-foreground">
-              Upload a photo or scan of a question paper. The new paper copies its layout — header, sections,
+              Upload a picture or a PDF of an exam paper (the first page of a PDF is used). The new paper copies its layout — header, sections,
               numbering and borders — but not its wording.
             </p>
             <input
               ref={pictureInput}
               id="picture"
               type="file"
-              accept="image/*"
+              accept="image/*,application/pdf,.pdf"
               className="sr-only"
               disabled={uploadPicture.isPending}
               onChange={(e) => handlePicture(e.target.files?.[0])}
@@ -175,14 +186,14 @@ function CreatePaperPage() {
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <Button type="button" variant="secondary" disabled={uploadPicture.isPending} onClick={() => pictureInput.current?.click()}>
                 {uploadPicture.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <ImageUp aria-hidden="true" />}
-                {template ? "Replace picture" : "Choose picture"}
+                {template ? "Replace reference" : "Choose picture or PDF"}
               </Button>
               <p role="status" className="text-sm text-muted-foreground">
                 {uploadPicture.isPending
                   ? "Reading the layout…"
                   : template
-                    ? "Template ready — made from your reference picture."
-                    : "No reference picture yet."}
+                    ? "Template ready — made from your reference exam paper."
+                    : "No reference exam paper yet."}
               </p>
             </div>
           </div>
@@ -234,18 +245,32 @@ function CreatePaperPage() {
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1.5 lg:col-span-2">
+          <div className="space-y-1.5 sm:col-span-2 lg:col-span-6">
             <Label htmlFor="total">Total marks</Label>
-            <Input id="total" type="number" inputMode="numeric" required min={2} max={1000} value={totalMarks} onChange={(e) => setTotalMarks(e.target.value)} />
+            <Input id="total" type="number" inputMode="numeric" required min={1} max={1000} className="max-w-40" value={totalMarks} onChange={(e) => setTotalMarks(e.target.value)} />
           </div>
-          <div className="space-y-1.5 lg:col-span-2">
-            <Label htmlFor="two">Number of 2-mark questions</Label>
-            <Input id="two" type="number" inputMode="numeric" required min={0} max={200} value={twoCount} onChange={(e) => setTwoCount(e.target.value)} />
-          </div>
-          <div className="space-y-1.5 lg:col-span-2">
-            <Label htmlFor="ten">Number of 10-mark questions</Label>
-            <Input id="ten" type="number" inputMode="numeric" required min={0} max={100} value={tenCount} onChange={(e) => setTenCount(e.target.value)} />
-          </div>
+          <fieldset className="grid grid-cols-2 gap-3 rounded-md border border-border p-4 lg:col-span-3">
+            <legend className="px-1 text-sm font-medium">Short questions</legend>
+            <div className="space-y-1.5">
+              <Label htmlFor="shortMarks">Marks each</Label>
+              <Input id="shortMarks" type="number" inputMode="numeric" required min={1} max={100} value={shortMarks} onChange={(e) => setShortMarks(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="two">Number of {marksA}-mark questions</Label>
+              <Input id="two" type="number" inputMode="numeric" required min={0} max={200} value={twoCount} onChange={(e) => setTwoCount(e.target.value)} />
+            </div>
+          </fieldset>
+          <fieldset className="grid grid-cols-2 gap-3 rounded-md border border-border p-4 lg:col-span-3">
+            <legend className="px-1 text-sm font-medium">Long questions</legend>
+            <div className="space-y-1.5">
+              <Label htmlFor="longMarks">Marks each</Label>
+              <Input id="longMarks" type="number" inputMode="numeric" required min={1} max={100} value={longMarks} onChange={(e) => setLongMarks(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ten">Number of {marksB}-mark questions</Label>
+              <Input id="ten" type="number" inputMode="numeric" required min={0} max={100} value={tenCount} onChange={(e) => setTenCount(e.target.value)} />
+            </div>
+          </fieldset>
 
           <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-6">
             <Button type="submit">
@@ -270,7 +295,7 @@ function CreatePaperPage() {
 
       {paper && template ? (
         <div className="mt-8 print:mt-0">
-          <QuestionPaper template={template} details={paper.details} twoMark={paper.twoMark} tenMark={paper.tenMark} />
+          <QuestionPaper template={template} details={paper.details} sections={paper.sections} />
         </div>
       ) : null}
     </div>

@@ -5,7 +5,7 @@ const resultSchema = z.object({
   questions: z.array(
     z.object({
       text: z.string(),
-      marks: z.union([z.literal(2), z.literal(10)]),
+      marks: z.number().int().min(1).max(100),
       difficulty: z.enum(["easy", "medium", "hard"]),
     }),
   ),
@@ -20,7 +20,7 @@ export type ExtractResult =
 const INSTRUCTIONS = `You read text taken from a PDF that an examiner uploaded. It contains exam questions.
 List every exam question you find, each one once, with its wording kept exactly (fix only broken spacing or line breaks, drop the question number and any marks note).
 For each question give:
-- marks: 2 or 10. Use the marks stated in the text (per question or per section heading such as "Part A - 2 marks"). If nothing is stated, use 2 for short-answer questions (define, list, state, what is) and 10 for long-answer questions (explain in detail, derive, design, compare, discuss, solve a long problem). Map other values to the nearer of 2 and 10.
+- marks: a whole number from 1 to 100. Use the marks stated in the text (per question or per section heading such as "Part A - 2 marks"). If nothing is stated, use 2 for short-answer questions (define, list, state, what is) and 10 for long-answer questions (explain in detail, derive, design, compare, discuss, solve a long problem).
 - difficulty: use the level written in the text if there is one; otherwise judge it: easy = recall of facts and definitions, medium = understanding and applying, hard = analysis, design, derivation or multi-step problem solving.
 Ignore headings, instructions to students, page numbers and anything that is not a question. If there are no questions, return an empty list.`;
 
@@ -49,7 +49,7 @@ export async function extractQuestionsFromText(text: string): Promise<ExtractRes
                   required: ["text", "marks", "difficulty"],
                   properties: {
                     text: { type: "string" },
-                    marks: { type: "integer", enum: [2, 10] },
+                    marks: { type: "integer" },
                     difficulty: { type: "string", enum: ["easy", "medium", "hard"] },
                   },
                 },

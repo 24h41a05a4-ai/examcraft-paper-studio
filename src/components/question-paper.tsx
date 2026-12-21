@@ -9,6 +9,11 @@ export interface PaperDetails {
   totalMarks: number;
 }
 
+export interface PaperSectionQuestions {
+  marks: number;
+  questions: BankQuestion[];
+}
+
 const RULES = { none: "", single: "border-paper-ink", double: "border-double border-paper-ink" } as const;
 
 function Section({
@@ -59,14 +64,14 @@ function Section({
 export function QuestionPaper({
   template,
   details,
-  twoMark,
-  tenMark,
+  sections,
 }: {
   template: PaperTemplate;
   details: PaperDetails;
-  twoMark: BankQuestion[];
-  tenMark: BankQuestion[];
+  sections: PaperSectionQuestions[];
 }) {
+  const titles = [template.twoMarkSectionTitle, template.tenMarkSectionTitle];
+  let next = 1;
   const left = template.headerAlign === "left";
   return (
     <article
@@ -125,14 +130,20 @@ export function QuestionPaper({
           </ul>
         ) : null}
 
-        <Section template={template} title={template.twoMarkSectionTitle} marks={2} startAt={1} questions={twoMark} />
-        <Section
-          template={template}
-          title={template.tenMarkSectionTitle}
-          marks={10}
-          startAt={twoMark.length + 1}
-          questions={tenMark}
-        />
+        {sections.map((section, i) => {
+          const startAt = next;
+          next += section.questions.length;
+          return (
+            <Section
+              key={i}
+              template={template}
+              title={titles[i] ?? `Part ${i + 1}`}
+              marks={section.marks}
+              startAt={startAt}
+              questions={section.questions}
+            />
+          );
+        })}
         {template.footerText ? <p className="mt-10 text-center text-sm tracking-[0.3em]">{template.footerText}</p> : null}
       </div>
     </article>

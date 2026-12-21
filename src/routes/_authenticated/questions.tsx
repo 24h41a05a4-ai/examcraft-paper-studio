@@ -6,6 +6,7 @@ import { FileUp, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { readPdfText } from "@/lib/pdf-text";
@@ -31,6 +32,35 @@ export const Route = createFileRoute("/_authenticated/questions")({
   notFoundComponent: () => <p>Page not found.</p>,
   component: QuestionsPage,
 });
+
+function MarksInput({ marks, onSave }: { marks: number; onSave: (marks: number) => void }) {
+  const [value, setValue] = useState(String(marks));
+  function commit() {
+    const next = Math.floor(Number(value));
+    if (!Number.isFinite(next) || next < 1 || next > 100) return setValue(String(marks));
+    setValue(String(next));
+    if (next !== marks) onSave(next);
+  }
+  return (
+    <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
+      <Input
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={100}
+        aria-label="Marks"
+        className="w-16"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+        }}
+      />
+      marks
+    </label>
+  );
+}
 
 const MAX_PDF_BYTES = 20 * 1024 * 1024;
 
@@ -105,6 +135,7 @@ function QuestionsPage() {
     upload.mutate(file);
   }
 
+  const marksValues = [...new Set(questions.map((q) => q.marks))].sort((a, b) => a - b);
   const count = (marks: number, difficulty: string) =>
     questions.filter((q) => q.marks === marks && q.difficulty === difficulty).length;
 
@@ -130,7 +161,7 @@ function QuestionsPage() {
             Upload questions (PDF)
           </label>
           <p className="mt-1 text-sm text-muted-foreground">
-            Typed PDFs up to 20 MB. Marks written in the PDF are used; otherwise short questions count as 2 marks and long ones as 10.
+            Typed PDFs up to 20 MB. Marks written in the PDF are used; otherwise short questions count as 2 marks and long ones as 10. You can change the marks of any question below.
           </p>
           <input
             ref={fileInput}
@@ -152,25 +183,33 @@ function QuestionsPage() {
           </div>
         </div>
 
-        <table className="h-fit w-full rounded-lg border border-border bg-card text-sm">
+        <div className="h-fit overflow-x-auto rounded-lg border border-border bg-card">
+        <table className="w-full text-sm">
           <caption className="sr-only">Questions in your bank by marks and difficulty</caption>
           <thead>
             <tr className="border-b border-border text-left text-muted-foreground">
               <th className="px-4 py-2 font-medium">In your bank</th>
-              <th className="px-3 py-2 text-right font-medium">2 marks</th>
-              <th className="px-3 py-2 text-right font-medium">10 marks</th>
+              {marksValues.map((m) => (
+                <th key={m} className="px-3 py-2 text-right font-medium">
+                  {m} marks
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
             {DIFFICULTIES.map((d) => (
               <tr key={d} className="border-b border-border last:border-0">
                 <th scope="row" className="px-4 py-2 text-left font-medium">{DIFFICULTY_LABELS[d]}</th>
-                <td className="px-3 py-2 text-right tabular-nums">{count(2, d)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{count(10, d)}</td>
+                {marksValues.map((m) => (
+                  <td key={m} className="px-3 py-2 text-right tabular-nums">
+                    {count(m, d)}
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
       </div>
 
       <h2 className="mt-10 text-xl font-semibold">Questions ({questions.length})</h2>
@@ -189,16 +228,8 @@ function QuestionsPage() {
                 <p className="whitespace-pre-line">{q.question_text}</p>
                 {q.source_file ? <p className="mt-1 truncate text-xs text-muted-foreground">From {q.source_file}</p> : null}
               </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <Select value={String(q.marks)} onValueChange={(v) => update.mutate({ id: q.id, marks: Number(v) })}>
-                  <SelectTrigger className="w-28" aria-label="Marks">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="2">2 marks</SelectItem>
-                    <SelectItem value="10">10 marks</SelectItem>
-                  </SelectContent>
-                </Select>
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <MarksInput marks={q.marks} onSave={(marks) => update.mutate({ id: q.id, marks })} />
                 <Select
                   value={q.difficulty}
                   onValueChange={(v) => {

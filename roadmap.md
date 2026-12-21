@@ -5,3 +5,5 @@
 - [x] Paper generator: college, branch, exam type, marks, number of 2-mark and 10-mark questions, random pick by difficulty
 - [x] Printable paper template
 - [x] Reference picture upload on the create-paper page; the paper template follows that picture
+- [x] Any marks value per question in the question bank, and custom marks per section on the paper
+- [x] Reference for the template can be a picture or a PDF

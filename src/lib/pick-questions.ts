@@ -20,14 +20,20 @@ export interface BankQuestion {
   difficulty: string;
 }
 
+export interface PaperSection {
+  /** Marks each question in this section carries. */
+  marks: number;
+  /** How many questions the section needs. */
+  count: number;
+}
+
 export interface PickRequest {
-  twoMarkCount: number;
-  tenMarkCount: number;
+  sections: readonly PaperSection[];
   difficulty: DifficultyChoice;
 }
 
 export type PickResult<Q extends BankQuestion> =
-  | { ok: true; twoMark: Q[]; tenMark: Q[] }
+  | { ok: true; sections: Q[][] }
   | { ok: false; error: string };
 
 function shuffle<T>(items: readonly T[], random: () => number): T[] {
@@ -50,27 +56,30 @@ export function pickQuestions<Q extends BankQuestion>(
   request: PickRequest,
   random: () => number = Math.random,
 ): PickResult<Q> {
-  const matches = (q: Q, marks: number) =>
-    q.marks === marks && (request.difficulty === "mixed" || q.difficulty === request.difficulty);
   const level =
     request.difficulty === "mixed" ? "" : `${DIFFICULTY_LABELS[request.difficulty].toLowerCase()} `;
+  const used = new Set<string>();
+  const sections: Q[][] = [];
 
-  const pools: Q[][] = [];
-  for (const [marks, count] of [
-    [2, request.twoMarkCount],
-    [10, request.tenMarkCount],
-  ] as const) {
-    const pool = bank.filter((q) => matches(q, marks));
+  for (const { marks, count } of request.sections) {
+    const pool = bank.filter(
+      (q) =>
+        q.marks === marks &&
+        !used.has(q.id) &&
+        (request.difficulty === "mixed" || q.difficulty === request.difficulty),
+    );
     if (pool.length < count) {
       return {
         ok: false,
         error: `You asked for ${count} ${level}${marks}-mark questions, but your question bank has only ${pool.length}.`,
       };
     }
-    pools.push(shuffle(pool, random).slice(0, count));
+    const picked = shuffle(pool, random).slice(0, count);
+    for (const q of picked) used.add(q.id);
+    sections.push(picked);
   }
 
-  return { ok: true, twoMark: pools[0] ?? [], tenMark: pools[1] ?? [] };
+  return { ok: true, sections };
 }
 
 /** Splits long text into parts at line breaks so each part stays under the limit. */
@@ -88,7 +97,7 @@ export function splitText(text: string, limit: number): string[] {
   return parts;
 }
 
-/** Marks the chosen questions add up to: 2 for each short question and 10 for each long one. */
-export function paperMarks(twoMarkCount: number, tenMarkCount: number): number {
-  return twoMarkCount * 2 + tenMarkCount * 10;
+/** Marks the paper adds up to: each section's marks per question times its number of questions. */
+export function paperMarks(sections: readonly PaperSection[]): number {
+  return sections.reduce((sum, s) => sum + s.marks * s.count, 0);
 }
