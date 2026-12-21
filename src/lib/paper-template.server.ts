@@ -19,6 +19,10 @@ const INSTRUCTIONS = `You look at a picture of a printed exam question paper and
 - showSectionMarks: true if section headings show a marks calculation such as "(10 x 2 = 20 Marks)".
 - numbering: how questions are numbered: number_dot ("1."), number_paren ("1)") or q_prefix ("Q1.").
 - marksPosition: "right" if each question shows its marks at the right edge, otherwise "hidden".
+- shortChoice and longChoice: true if the questions of the short-answer / long-answer section come as either-or alternatives, where the student answers one of two questions separated by a line such as "OR" or "(OR)". False if every question stands alone.
+- orLabel: that separator exactly as printed, e.g. "OR" or "(OR)". Use "(OR)" if the picture has no choice questions.
+- choiceNumbering: "separate" if the two alternatives carry different question numbers (2 OR 3), "shared" if they share one number with letters (2 a OR 2 b). Use "separate" if there are no choice questions.
+- unitHeadings: true if the long-answer questions are grouped under headings such as "UNIT-I", "UNIT-II".
 - footerText: closing text at the end such as "*****" or "ALL THE BEST"; empty if none.
 If the picture is not a question paper, still return your best plain layout.`;
 
@@ -63,6 +67,11 @@ export async function templateFromPicture(imageDataUrl: string): Promise<Templat
               "numbering",
               "marksPosition",
               "footerText",
+              "shortChoice",
+              "longChoice",
+              "orLabel",
+              "choiceNumbering",
+              "unitHeadings",
             ],
             properties: {
               font: { type: "string", enum: ["serif", "sans"] },
@@ -79,6 +88,11 @@ export async function templateFromPicture(imageDataUrl: string): Promise<Templat
               numbering: { type: "string", enum: ["number_dot", "number_paren", "q_prefix"] },
               marksPosition: { type: "string", enum: ["right", "hidden"] },
               footerText: { type: "string" },
+              shortChoice: { type: "boolean" },
+              longChoice: { type: "boolean" },
+              orLabel: { type: "string" },
+              choiceNumbering: { type: "string", enum: ["separate", "shared"] },
+              unitHeadings: { type: "boolean" },
             },
           },
         },
@@ -105,6 +119,7 @@ export async function templateFromPicture(imageDataUrl: string): Promise<Templat
         twoMarkSectionTitle: t.twoMarkSectionTitle.trim().slice(0, 60) || "Part A",
         tenMarkSectionTitle: t.tenMarkSectionTitle.trim().slice(0, 60) || "Part B",
         footerText: t.footerText.trim().slice(0, 60),
+        orLabel: t.orLabel.trim().slice(0, 20) || "(OR)",
       },
     };
   } catch (error) {

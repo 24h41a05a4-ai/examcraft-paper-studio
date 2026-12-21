@@ -62,6 +62,32 @@ describe("pickQuestions", () => {
     });
   });
 
+  it("picks two different questions for each either/OR choice", () => {
+    const result = pickQuestions(bank(), {
+      sections: [
+        { marks: 2, count: 5 },
+        { marks: 10, count: 5, alternatives: 2 },
+      ],
+      difficulty: "mixed",
+    });
+    if (!result.ok) throw new Error(result.error);
+    expect(result.sections[0]).toHaveLength(5);
+    expect(result.sections[1]).toHaveLength(10);
+    expect(new Set(result.sections[1]?.map((q) => q.id)).size).toBe(10);
+  });
+
+  it("refuses when the bank cannot fill every OR choice", () => {
+    const result = pickQuestions(bank(), {
+      sections: [{ marks: 10, count: 7, alternatives: 2 }],
+      difficulty: "mixed",
+    });
+    expect(result).toEqual({
+      ok: false,
+      error:
+        "You asked for 7 10-mark questions with an OR choice for each, so 14 are needed, but your question bank has only 12.",
+    });
+  });
+
   it("picks different questions on different runs", () => {
     const seq = (value: number) => () => value;
     const a = pickQuestions(bank(), { sections: sections(3, 0), difficulty: "mixed" }, seq(0.1));
@@ -75,5 +101,9 @@ describe("paperMarks", () => {
   it("adds marks per question times the number of questions for each section", () => {
     expect(paperMarks(sections(10, 3))).toBe(50);
     expect(paperMarks([{ marks: 5, count: 4 }, { marks: 15, count: 2 }])).toBe(50);
+  });
+
+  it("counts an either/OR choice once, because only one of the two is answered", () => {
+    expect(paperMarks([{ marks: 2, count: 10 }, { marks: 10, count: 5, alternatives: 2 }])).toBe(70);
   });
 });

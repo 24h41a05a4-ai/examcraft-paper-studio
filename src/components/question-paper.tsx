@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { questionNumber, type PaperTemplate } from "@/lib/paper-template";
+import { questionNumber, unitHeading, type PaperTemplate } from "@/lib/paper-template";
 import type { BankQuestion } from "@/lib/pick-questions";
 
 export interface PaperDetails {
@@ -13,7 +13,10 @@ export interface PaperDetails {
 }
 
 export interface PaperSectionQuestions {
+  kind: "short" | "long";
   marks: number;
+  /** Questions offered for each one the student answers: 2 for an either/OR choice. */
+  alternatives: number;
   questions: BankQuestion[];
 }
 
@@ -21,47 +24,73 @@ const RULES = { none: "", single: "border-paper-ink", double: "border-double bor
 
 function Section({
   template,
-  title,
-  marks,
+  section,
   startAt,
-  questions,
 }: {
   template: PaperTemplate;
-  title: string;
-  marks: number;
+  section: PaperSectionQuestions;
   startAt: number;
-  questions: BankQuestion[];
 }) {
+  const { questions, marks } = section;
   if (questions.length === 0) return null;
+  const per = Math.max(1, section.alternatives);
+  const shared = per > 1 && template.choiceNumbering === "shared";
+  const groups: BankQuestion[][] = [];
+  for (let i = 0; i < questions.length; i += per) groups.push(questions.slice(i, i + per));
+
   const centered = template.sectionTitleAlign === "center";
   const showMarks = template.marksPosition === "right";
+  const numberColumn = shared ? "4.5rem" : "2.75rem";
+  const title = section.kind === "short" ? template.twoMarkSectionTitle : template.tenMarkSectionTitle;
+
+  function label(group: number, alternative: number): string {
+    if (!shared) return questionNumber(template.numbering, startAt + group * per + alternative);
+    const letter = `(${String.fromCharCode(97 + alternative)})`;
+    return alternative === 0 ? `${questionNumber(template.numbering, startAt + group)} ${letter}` : letter;
+  }
+
   return (
     <section className="mt-8">
       <div className={cn("flex flex-wrap items-baseline gap-x-4", centered ? "justify-center" : "justify-between")}>
         <h3 className="text-lg font-semibold tracking-wide">{title}</h3>
         {template.showSectionMarks ? (
           <p className="shrink-0 text-sm font-medium">
-            ({questions.length} × {marks} = {questions.length * marks} Marks)
+            ({groups.length} × {marks} = {groups.length * marks} Marks)
           </p>
         ) : null}
       </div>
       <ol className="mt-4 space-y-3">
-        {questions.map((q, i) => (
-          <li
-            key={q.id}
-            className={cn(
-              "grid gap-2 break-inside-avoid",
-              showMarks ? "grid-cols-[2.75rem_minmax(0,1fr)_auto]" : "grid-cols-[2.75rem_minmax(0,1fr)]",
-            )}
-          >
-            <span className="font-medium">{questionNumber(template.numbering, startAt + i)}</span>
-            <span className="whitespace-pre-line">{q.question_text}</span>
-            {showMarks ? <span className="text-sm">({marks})</span> : null}
+        {groups.map((group, g) => (
+          <li key={group[0]?.id ?? g} className="break-inside-avoid">
+            {template.unitHeadings && section.kind === "long" ? (
+              <p className="mt-4 mb-2 text-center font-semibold tracking-wide">{unitHeading(g + 1)}</p>
+            ) : null}
+            {group.map((q, j) => (
+              <div key={q.id}>
+                {j > 0 ? <p className="my-2 text-center font-semibold">{template.orLabel}</p> : null}
+                <div
+                  className="grid gap-2"
+                  style={{
+                    gridTemplateColumns: showMarks ? `${numberColumn} minmax(0,1fr) auto` : `${numberColumn} minmax(0,1fr)`,
+                  }}
+                >
+                  <span className={cn("font-medium", shared && j > 0 && "text-right")}>{label(g, j)}</span>
+                  <span className="whitespace-pre-line">{q.question_text}</span>
+                  {showMarks ? <span className="text-sm">({marks})</span> : null}
+                </div>
+              </div>
+            ))}
           </li>
         ))}
       </ol>
     </section>
   );
+}
+
+/** Question numbers a section uses up: alternatives sharing one number use a single number. */
+function numbersUsed(template: PaperTemplate, section: PaperSectionQuestions): number {
+  const per = Math.max(1, section.alternatives);
+  return per > 1 && template.choiceNumbering === "shared" ? Math.ceil(section.questions.length / per) : section.questions.length;
 }
 
 export function QuestionPaper({
@@ -73,7 +102,6 @@ export function QuestionPaper({
   details: PaperDetails;
   sections: PaperSectionQuestions[];
 }) {
-  const titles = [template.twoMarkSectionTitle, template.tenMarkSectionTitle];
   // Time, marks and subject are typed in by the examiner, so the reference's blanks for them are dropped.
   const extraFields = template.infoFields.filter(
     (label) => !/time|duration|marks|code/i.test(label) && !/^(subject|course|branch|department)( name| title)?$/i.test(label.trim()),
@@ -144,17 +172,8 @@ export function QuestionPaper({
 
         {sections.map((section, i) => {
           const startAt = next;
-          next += section.questions.length;
-          return (
-            <Section
-              key={i}
-              template={template}
-              title={titles[i] ?? `Part ${i + 1}`}
-              marks={section.marks}
-              startAt={startAt}
-              questions={section.questions}
-            />
-          );
+          next += numbersUsed(template, section);
+          return <Section key={i} template={template} section={section} startAt={startAt} />;
         })}
         {template.footerText ? <p className="mt-10 text-center text-sm tracking-[0.3em]">{template.footerText}</p> : null}
       </div>

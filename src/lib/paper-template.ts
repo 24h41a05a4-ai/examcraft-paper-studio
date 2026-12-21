@@ -16,6 +16,12 @@ export const paperTemplateSchema = z.object({
   numbering: z.enum(["number_dot", "number_paren", "q_prefix"]),
   marksPosition: z.enum(["right", "hidden"]),
   footerText: z.string(),
+  // Choice questions; the defaults keep templates saved before these existed working.
+  shortChoice: z.boolean().default(false),
+  longChoice: z.boolean().default(false),
+  orLabel: z.string().default("(OR)"),
+  choiceNumbering: z.enum(["separate", "shared"]).default("separate"),
+  unitHeadings: z.boolean().default(false),
 });
 
 export type PaperTemplate = z.infer<typeof paperTemplateSchema>;
@@ -29,4 +35,10 @@ export function questionNumber(style: PaperTemplate["numbering"], n: number): st
   if (style === "number_paren") return `${n})`;
   if (style === "q_prefix") return `Q${n}.`;
   return `${n}.`;
+}
+
+const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+
+export function unitHeading(n: number): string {
+  return `UNIT-${ROMAN[n - 1] ?? n}`;
 }

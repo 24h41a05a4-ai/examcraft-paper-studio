@@ -108,8 +108,8 @@ function CreatePaperPage() {
   const marksA = Math.min(100, Math.max(1, Math.floor(Number(shortMarks) || 0)));
   const marksB = Math.min(100, Math.max(1, Math.floor(Number(longMarks) || 0)));
   const wanted = [
-    { marks: marksA, count: two },
-    { marks: marksB, count: ten },
+    { kind: "short" as const, marks: marksA, count: two, alternatives: template?.shortChoice ? 2 : 1 },
+    { kind: "long" as const, marks: marksB, count: ten, alternatives: template?.longChoice ? 2 : 1 },
   ];
   const sum = paperMarks(wanted);
 
@@ -140,8 +140,12 @@ function CreatePaperPage() {
         totalMarks: total,
       },
       sections: result.sections
-        .map((picked, i) => ({ marks: wanted[i]?.marks ?? 0, questions: picked }))
-        .filter((section) => section.questions.length > 0),
+        .flatMap((picked, i) => {
+          const section = wanted[i];
+          return section && picked.length > 0
+            ? [{ kind: section.kind, marks: section.marks, alternatives: section.alternatives, questions: picked }]
+            : [];
+        }),
     });
   }
 
@@ -253,6 +257,11 @@ function CreatePaperPage() {
               <Label htmlFor="two">Number of {marksA}-mark questions</Label>
               <Input id="two" type="number" inputMode="numeric" required min={0} max={200} value={twoCount} onChange={(e) => setTwoCount(e.target.value)} />
             </div>
+            {template?.shortChoice ? (
+              <p className="col-span-2 text-sm text-muted-foreground">
+                Your reference paper gives an OR choice here, so {two * 2} questions are picked and the student answers {two}.
+              </p>
+            ) : null}
           </fieldset>
           <fieldset className="grid grid-cols-2 gap-3 rounded-md border border-border p-4 lg:col-span-3">
             <legend className="px-1 text-sm font-medium">Long questions</legend>
@@ -264,6 +273,11 @@ function CreatePaperPage() {
               <Label htmlFor="ten">Number of {marksB}-mark questions</Label>
               <Input id="ten" type="number" inputMode="numeric" required min={0} max={100} value={tenCount} onChange={(e) => setTenCount(e.target.value)} />
             </div>
+            {template?.longChoice ? (
+              <p className="col-span-2 text-sm text-muted-foreground">
+                Your reference paper gives an OR choice here, so {ten * 2} questions are picked and the student answers {ten}.
+              </p>
+            ) : null}
           </fieldset>
 
           <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-6">
