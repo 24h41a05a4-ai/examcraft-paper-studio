@@ -27,6 +27,31 @@ export interface PaperSection {
   count: number;
   /** Questions offered for each one to answer: 2 for an either/OR choice. Defaults to 1. */
   alternatives?: number;
+  /** Marks of the parts each question is split into, such as [7, 3]. Fewer than two parts means no split. */
+  parts?: readonly number[];
+}
+
+export type SplitResult = { ok: true; parts: number[] } | { ok: false; error: string };
+
+/**
+ * Reads how a question is split into parts, such as "7+3" or "5 + 5".
+ * Empty text means no split; the parts must be whole marks that add up to the question's marks.
+ */
+export function parseSplit(text: string, marks: number): SplitResult {
+  const trimmed = text.trim();
+  if (!trimmed) return { ok: true, parts: [] };
+  const pieces = trimmed.split(/[+,]/).map((piece) => piece.trim());
+  if (pieces.some((piece) => !/^\d+$/.test(piece) || Number(piece) < 1)) {
+    return { ok: false, error: `Write the split as marks joined by +, for example ${Math.ceil(marks / 2)}+${Math.floor(marks / 2)}.` };
+  }
+  const parts = pieces.map(Number);
+  if (parts.length < 2) return { ok: false, error: "A split needs at least two parts, for example 7+3." };
+  if (parts.length > 5) return { ok: false, error: "A question can be split into at most 5 parts." };
+  const sum = parts.reduce((a, b) => a + b, 0);
+  if (sum !== marks) {
+    return { ok: false, error: `${parts.join(" + ")} adds up to ${sum} marks, but each question carries ${marks} marks.` };
+  }
+  return { ok: true, parts };
 }
 
 export interface PickRequest {
@@ -53,6 +78,8 @@ function shuffle<T>(items: readonly T[], random: () => number): T[] {
  * Picks questions at random from the bank: only questions of the chosen difficulty
  * ("mixed" allows every level), never the same question twice, and never fewer than asked.
  * A section with an either/OR choice gets two questions for each one the student answers.
+ * A section split into parts (7 + 3) gets one question of each part's marks for every question printed,
+ * in order: question 1 part a, question 1 part b, question 2 part a, and so on.
  */
 export function pickQuestions<Q extends BankQuestion>(
   bank: readonly Q[],
@@ -64,26 +91,46 @@ export function pickQuestions<Q extends BankQuestion>(
   const used = new Set<string>();
   const sections: Q[][] = [];
 
-  for (const { marks, count, alternatives = 1 } of request.sections) {
-    const needed = count * Math.max(1, alternatives);
-    const pool = bank.filter(
-      (q) =>
-        q.marks === marks &&
-        !used.has(q.id) &&
-        (request.difficulty === "mixed" || q.difficulty === request.difficulty),
-    );
-    if (pool.length < needed) {
-      return {
-        ok: false,
-        error:
-          needed === count
-            ? `You asked for ${count} ${level}${marks}-mark questions, but your question bank has only ${pool.length}.`
-            : `You asked for ${count} ${level}${marks}-mark questions with an OR choice for each, so ${needed} are needed, but your question bank has only ${pool.length}.`,
-      };
+  for (const { marks, count, alternatives = 1, parts } of request.sections) {
+    const slots = count * Math.max(1, alternatives);
+    const split = parts !== undefined && parts.length > 1;
+    const partMarks = split ? parts : [marks];
+    const perSlot = new Map<number, number>();
+    for (const m of partMarks) perSlot.set(m, (perSlot.get(m) ?? 0) + 1);
+
+    const picked = new Map<number, Q[]>();
+    for (const [m, times] of perSlot) {
+      const needed = slots * times;
+      const pool = bank.filter(
+        (q) =>
+          q.marks === m &&
+          !used.has(q.id) &&
+          (request.difficulty === "mixed" || q.difficulty === request.difficulty),
+      );
+      if (pool.length < needed) {
+        const choice = slots === count ? "" : " with an OR choice for each";
+        return {
+          ok: false,
+          error: split
+            ? `You asked for ${count} ${marks}-mark questions split as ${partMarks.join(" + ")}${choice}, so ${needed} ${level}${m}-mark questions are needed, but your question bank has only ${pool.length}.`
+            : slots === count
+              ? `You asked for ${count} ${level}${marks}-mark questions, but your question bank has only ${pool.length}.`
+              : `You asked for ${count} ${level}${marks}-mark questions with an OR choice for each, so ${needed} are needed, but your question bank has only ${pool.length}.`,
+        };
+      }
+      const chosen = shuffle(pool, random).slice(0, needed);
+      for (const q of chosen) used.add(q.id);
+      picked.set(m, chosen);
     }
-    const picked = shuffle(pool, random).slice(0, needed);
-    for (const q of picked) used.add(q.id);
-    sections.push(picked);
+
+    const ordered: Q[] = [];
+    for (let slot = 0; slot < slots; slot++) {
+      for (const m of partMarks) {
+        const q = picked.get(m)?.pop();
+        if (q) ordered.push(q);
+      }
+    }
+    sections.push(ordered);
   }
 
   return { ok: true, sections };

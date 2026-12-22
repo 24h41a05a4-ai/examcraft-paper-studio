@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   DIFFICULTY_LABELS,
   paperMarks,
+  parseSplit,
   pickQuestions,
   type DifficultyChoice,
 } from "@/lib/pick-questions";
@@ -75,6 +76,7 @@ function CreatePaperPage() {
   // The OR choice follows the reference paper; a reference read before choices were looked for gets it on long questions.
   const [shortChoice, setShortChoice] = useState(profile.paper_template?.shortChoice ?? false);
   const [longChoice, setLongChoice] = useState(profile.paper_template?.longChoice || !fromReference);
+  const [split, setSplit] = useState("");
   const [difficulty, setDifficulty] = useState<DifficultyChoice>("mixed");
   const [error, setError] = useState<string | null>(null);
   const [paper, setPaper] = useState<Paper | null>(null);
@@ -130,10 +132,21 @@ function CreatePaperPage() {
   const total = Math.floor(Number(totalMarks) || 0);
   const marksA = Math.min(100, Math.max(1, Math.floor(Number(shortMarks) || 0)));
   const marksB = Math.min(100, Math.max(1, Math.floor(Number(longMarks) || 0)));
+  const splitRead = parseSplit(split, marksB);
+  const longParts = splitRead.ok ? splitRead.parts : [];
+  const noParts: number[] = [];
   const wanted = [
-    { kind: "short" as const, marks: marksA, count: two, alternatives: shortChoice ? 2 : 1 },
-    { kind: "long" as const, marks: marksB, count: ten, alternatives: longChoice ? 2 : 1 },
+    { kind: "short" as const, marks: marksA, count: two, alternatives: shortChoice ? 2 : 1, parts: noParts },
+    { kind: "long" as const, marks: marksB, count: ten, alternatives: longChoice ? 2 : 1, parts: longParts },
   ];
+  // Ready-made ways to split a long question, such as 7+3 and 5+5 for 10 marks.
+  const big = Math.round(marksB * 0.7);
+  const splitIdeas = [
+    ...(big < marksB && big !== marksB / 2 ? [`${big}+${marksB - big}`] : []),
+    ...(marksB % 2 === 0 ? [`${marksB / 2}+${marksB / 2}`] : []),
+  ];
+  const partsNeeded = new Map<number, number>();
+  for (const m of longParts) partsNeeded.set(m, (partsNeeded.get(m) ?? 0) + ten * (longChoice ? 2 : 1));
   const sum = paperMarks(wanted);
 
   function generate() {
@@ -142,6 +155,7 @@ function CreatePaperPage() {
       return setError("Upload a picture or PDF of an exam paper first. The template is made from it.");
     }
     if (two + ten === 0) return setError("Enter how many questions each section needs.");
+    if (!splitRead.ok) return setError(splitRead.error);
     if (sum !== total) {
       return setError(
         `${two} questions of ${marksA} marks and ${ten} questions of ${marksB} marks add up to ${sum} marks, but the total marks are ${total}. Change the total or the number of questions.`,
@@ -166,7 +180,7 @@ function CreatePaperPage() {
         .flatMap((picked, i) => {
           const section = wanted[i];
           return section && picked.length > 0
-            ? [{ kind: section.kind, marks: section.marks, alternatives: section.alternatives, questions: picked }]
+            ? [{ kind: section.kind, marks: section.marks, alternatives: section.alternatives, parts: section.parts, questions: picked }]
             : [];
         }),
     });
@@ -301,6 +315,36 @@ function CreatePaperPage() {
             <div className="space-y-1.5">
               <Label htmlFor="ten">Number of {marksB}-mark questions</Label>
               <Input id="ten" type="number" inputMode="numeric" required min={0} max={100} value={tenCount} onChange={(e) => setTenCount(e.target.value)} />
+            </div>
+            <div className="col-span-2 space-y-1.5">
+              <Label htmlFor="split">Split each {marksB}-mark question into parts (optional)</Label>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  id="split"
+                  className="w-40"
+                  maxLength={30}
+                  placeholder={splitIdeas[0] ?? "No split"}
+                  aria-invalid={!splitRead.ok}
+                  aria-describedby="split-help"
+                  value={split}
+                  onChange={(e) => setSplit(e.target.value)}
+                />
+                {splitIdeas.map((idea) => (
+                  <Button key={idea} type="button" size="sm" variant={split.replace(/\s/g, "") === idea ? "default" : "outline"} onClick={() => setSplit(idea)}>
+                    {idea}
+                  </Button>
+                ))}
+                <Button type="button" size="sm" variant={split.trim() ? "outline" : "default"} onClick={() => setSplit("")}>
+                  No split
+                </Button>
+              </div>
+              <p id="split-help" className={splitRead.ok ? "text-sm text-muted-foreground" : "text-sm text-destructive"}>
+                {!splitRead.ok
+                  ? splitRead.error
+                  : longParts.length > 1
+                    ? `Each question prints as parts of ${longParts.join(" and ")} marks. Your question bank needs ${[...partsNeeded].map(([m, n]) => `${n} questions of ${m} marks`).join(" and ")}.`
+                    : `Type any split that adds up to ${marksB}, with + between the parts. Leave empty for one whole question.`}
+              </p>
             </div>
             <label className="col-span-2 flex items-center gap-2 text-sm font-medium">
               <Checkbox checked={longChoice} onCheckedChange={(v) => setLongChoice(v === true)} />

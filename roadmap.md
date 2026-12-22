@@ -8,3 +8,4 @@
 - [x] Any marks value per question in the question bank, and custom marks per section on the paper
 - [x] Reference for the template can be a picture or a PDF
 - [x] Either/OR choice questions, placed as in the reference paper
+- [x] Split a long question into parts (7+3, 5+5 or any other way)

@@ -17,7 +17,17 @@ export interface PaperSectionQuestions {
   marks: number;
   /** Questions offered for each one the student answers: 2 for an either/OR choice. */
   alternatives: number;
+  /** Marks of the parts each question is split into, such as [7, 3]; fewer than two means no split. */
+  parts: readonly number[];
+  /** With a split, the parts follow each other: question 1 part a, question 1 part b, question 2 part a… */
   questions: BankQuestion[];
+}
+
+const ROMAN = ["i", "ii", "iii", "iv", "v"] as const;
+
+/** Parts each printed question is made of: one unless the section is split. */
+function partsOf(section: PaperSectionQuestions): readonly number[] {
+  return section.parts.length > 1 ? section.parts : [section.marks];
 }
 
 const SIDES = ["left", "center", "right"] as const;
@@ -37,11 +47,17 @@ function Section({
   if (questions.length === 0) return null;
   const per = Math.max(1, section.alternatives);
   const shared = per > 1 && template.choiceNumbering === "shared";
-  const groups: BankQuestion[][] = [];
-  for (let i = 0; i < questions.length; i += per) groups.push(questions.slice(i, i + per));
+  const parts = partsOf(section);
+  const split = parts.length > 1;
+  const printed: BankQuestion[][] = [];
+  for (let i = 0; i < questions.length; i += parts.length) printed.push(questions.slice(i, i + parts.length));
+  const groups: BankQuestion[][][] = [];
+  for (let i = 0; i < printed.length; i += per) groups.push(printed.slice(i, i + per));
 
   const centered = template.sectionTitleAlign === "center";
-  const showMarks = template.marksPosition === "right";
+  // Part marks are always printed for a split question, so the student sees how the marks divide.
+  const showMarks = split || template.marksPosition === "right";
+  const columns = [numberColumn, ...(split ? ["1.75rem"] : []), "minmax(0,1fr)", ...(showMarks ? ["auto"] : [])].join(" ");
   const numberColumn = shared ? "4.5rem" : "2.75rem";
   const title = section.kind === "short" ? template.twoMarkSectionTitle : template.tenMarkSectionTitle;
 
@@ -49,6 +65,11 @@ function Section({
     if (!shared) return questionNumber(template.numbering, startAt + group * per + alternative);
     const letter = `(${String.fromCharCode(97 + alternative)})`;
     return alternative === 0 ? `${questionNumber(template.numbering, startAt + group)} ${letter}` : letter;
+  }
+
+  /** Part letters a), b); small roman numbers when a) and b) already name the OR alternatives. */
+  function partLabel(part: number): string {
+    return shared ? `${ROMAN[part] ?? part + 1})` : `${String.fromCharCode(97 + part)})`;
   }
 
   return (
@@ -63,22 +84,22 @@ function Section({
       </div>
       <ol className="mt-4 space-y-3">
         {groups.map((group, g) => (
-          <li key={group[0]?.id ?? g} className="break-inside-avoid">
+          <li key={group[0]?.[0]?.id ?? g} className="break-inside-avoid">
             {template.unitHeadings && section.kind === "long" ? (
               <p className="mt-4 mb-2 text-center font-semibold tracking-wide">{unitHeading(g + 1)}</p>
             ) : null}
-            {group.map((q, j) => (
-              <div key={q.id}>
+            {group.map((question, j) => (
+              <div key={question[0]?.id ?? j}>
                 {j > 0 ? <p className="my-2 text-center font-semibold">{template.orLabel}</p> : null}
-                <div
-                  className="grid gap-2"
-                  style={{
-                    gridTemplateColumns: showMarks ? `${numberColumn} minmax(0,1fr) auto` : `${numberColumn} minmax(0,1fr)`,
-                  }}
-                >
-                  <span className={cn("font-medium", shared && j > 0 && "text-right")}>{label(g, j)}</span>
-                  <span className="whitespace-pre-line">{q.question_text}</span>
-                  {showMarks ? <span className="text-sm">({marks})</span> : null}
+                <div className="grid gap-x-2 gap-y-1.5" style={{ gridTemplateColumns: columns }}>
+                  {question.map((q, k) => (
+                    <div key={q.id} className="contents">
+                      <span className={cn("font-medium", shared && j > 0 && "text-right")}>{k === 0 ? label(g, j) : ""}</span>
+                      {split ? <span className="font-medium">{partLabel(k)}</span> : null}
+                      <span className="whitespace-pre-line">{q.question_text}</span>
+                      {showMarks ? <span className="text-sm">({parts[k] ?? marks})</span> : null}
+                    </div>
+                  ))}
                 </div>
               </div>
             ))}
@@ -92,7 +113,8 @@ function Section({
 /** Question numbers a section uses up: alternatives sharing one number use a single number. */
 function numbersUsed(template: PaperTemplate, section: PaperSectionQuestions): number {
   const per = Math.max(1, section.alternatives);
-  return per > 1 && template.choiceNumbering === "shared" ? Math.ceil(section.questions.length / per) : section.questions.length;
+  const printed = Math.ceil(section.questions.length / partsOf(section).length);
+  return per > 1 && template.choiceNumbering === "shared" ? Math.ceil(printed / per) : printed;
 }
 
 export function QuestionPaper({
