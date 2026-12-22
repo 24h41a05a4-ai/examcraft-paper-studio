@@ -1,6 +1,6 @@
 import { GatewayError, PaymentRequiredError, RateLimitError, streamResponse } from "@lovable.dev/ai-gateway";
 
-import { paperTemplateSchema, type PaperTemplate } from "./paper-template";
+import { HEADER_SLOTS, paperTemplateSchema, type PaperTemplate } from "./paper-template";
 
 export type TemplateResult = { ok: true; template: PaperTemplate } | { ok: false; error: string };
 
@@ -25,11 +25,14 @@ const INSTRUCTIONS = `You look at a picture of a printed exam question paper and
 - unitHeadings: true if the long-answer questions are grouped under headings such as "UNIT-I", "UNIT-II".
 - shortCount and longCount: how many questions the student has to answer in the short-answer / long-answer section. An either-or pair counts as ONE, so five pairs of two alternatives is 5, not 10. Sub-parts of one question, such as 1 a) to 1 j), each count as one question when each carries its own marks. Use 0 if the section is missing or cannot be counted.
 - shortMarks and longMarks: the marks each of those questions carries, as a whole number. Use 0 if it cannot be told.
+- headerRows: the printed lines at the top of the paper, from the very first line down to the line just above the notes or the first section, one entry per printed line, in the order printed. For each line say what sits at its left edge, in its center and at its right edge, each as one of: "college" (institution name), "exam" (examination title line, e.g. "II B.Tech I Semester Regular Examinations, November - 2025"), "subject" (subject name alone), "branch" (branch or department alone, e.g. "(CSE, IT)" or "Common to CSE & IT"), "subject_branch" (subject name and branch together on the same line), "courseCode" (subject or course code, e.g. "Code No: 23CS3T01" or "Course Code: ..."), "time" (time or duration), "marks" (maximum marks), or "none". Use each value at most once in the whole list. Skip lines that hold none of these (roll number boxes, regulation tags, logos). Example: a paper whose first line has "Code No: 1234" at the left, then a centered exam title, a centered subject with the branch in brackets, and a last line with "Time: 3 hours" at the left and "Max. Marks: 70" at the right gives [{left:"courseCode",center:"none",right:"none"},{left:"none",center:"exam",right:"none"},{left:"none",center:"subject_branch",right:"none"},{left:"time",center:"none",right:"marks"}].
+- courseCodeLabel, timeLabel, marksLabel: the label printed before the course code, the time and the maximum marks, exactly as printed with its punctuation but without the value, e.g. "Code No:", "Time:", "Max. Marks:". Use "Course Code:", "Time:" and "Max Marks:" for one that is not printed.
 - footerText: closing text at the end such as "*****" or "ALL THE BEST"; empty if none.
 If the picture is not a question paper, still return your best plain layout.`;
 
 const align = { type: "string", enum: ["left", "center"] } as const;
 const rule = { type: "string", enum: ["none", "single", "double"] } as const;
+const slot = { type: "string", enum: [...HEADER_SLOTS] };
 
 export async function templateFromPicture(imageDataUrl: string): Promise<TemplateResult> {
   try {
@@ -78,6 +81,10 @@ export async function templateFromPicture(imageDataUrl: string): Promise<Templat
               "shortMarks",
               "longCount",
               "longMarks",
+              "headerRows",
+              "courseCodeLabel",
+              "timeLabel",
+              "marksLabel",
             ],
             properties: {
               font: { type: "string", enum: ["serif", "sans"] },
@@ -103,6 +110,18 @@ export async function templateFromPicture(imageDataUrl: string): Promise<Templat
               shortMarks: { type: "integer" },
               longCount: { type: "integer" },
               longMarks: { type: "integer" },
+              headerRows: {
+                type: "array",
+                items: {
+                  type: "object",
+                  additionalProperties: false,
+                  required: ["left", "center", "right"],
+                  properties: { left: slot, center: slot, right: slot },
+                },
+              },
+              courseCodeLabel: { type: "string" },
+              timeLabel: { type: "string" },
+              marksLabel: { type: "string" },
             },
           },
         },
@@ -138,6 +157,10 @@ export async function templateFromPicture(imageDataUrl: string): Promise<Templat
         tenMarkSectionTitle: t.tenMarkSectionTitle.trim().slice(0, 60) || "Part B",
         footerText: t.footerText.trim().slice(0, 60),
         orLabel: t.orLabel.trim().slice(0, 20) || "(OR)",
+        headerRows: t.headerRows.slice(0, 12),
+        courseCodeLabel: t.courseCodeLabel.trim().slice(0, 30) || "Course Code:",
+        timeLabel: t.timeLabel.trim().slice(0, 30) || "Time:",
+        marksLabel: t.marksLabel.trim().slice(0, 30) || "Max Marks:",
       },
     };
   } catch (error) {

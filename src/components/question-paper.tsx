@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { questionNumber, unitHeading, type PaperTemplate } from "@/lib/paper-template";
+import { headerLayout, questionNumber, unitHeading, type HeaderSlot, type PaperTemplate } from "@/lib/paper-template";
 import type { BankQuestion } from "@/lib/pick-questions";
 
 export interface PaperDetails {
@@ -20,6 +20,8 @@ export interface PaperSectionQuestions {
   questions: BankQuestion[];
 }
 
+const SIDES = ["left", "center", "right"] as const;
+const ALIGN = { left: "text-left", center: "text-center", right: "text-right" } as const;
 const RULES = { none: "", single: "border-paper-ink", double: "border-double border-paper-ink" } as const;
 
 function Section({
@@ -107,7 +109,49 @@ export function QuestionPaper({
     (label) => !/time|duration|marks|code/i.test(label) && !/^(subject|course|branch|department)( name| title)?$/i.test(label.trim()),
   );
   let next = 1;
-  const left = template.headerAlign === "left";
+
+  function slot(value: HeaderSlot) {
+    switch (value) {
+      case "college":
+        return (
+          <h2 className={cn("text-2xl leading-tight font-bold tracking-wide sm:text-3xl", template.collegeNameUppercase && "uppercase")}>
+            {details.collegeName}
+          </h2>
+        );
+      case "exam":
+        return <p className="text-base font-medium">{details.examType}</p>;
+      case "subject":
+        return <p className="text-lg font-semibold">{details.subject}</p>;
+      case "branch":
+        return <p className="text-base">({details.branch})</p>;
+      case "subject_branch":
+        return (
+          <p className="text-lg font-semibold">
+            {details.subject} <span className="text-base font-normal">({details.branch})</span>
+          </p>
+        );
+      case "courseCode":
+        return (
+          <p className="text-sm font-semibold">
+            {template.courseCodeLabel} {details.courseCode}
+          </p>
+        );
+      case "time":
+        return (
+          <p className="font-medium">
+            {template.timeLabel} {details.duration}
+          </p>
+        );
+      case "marks":
+        return (
+          <p className="font-medium">
+            {template.marksLabel} {details.totalMarks}
+          </p>
+        );
+      default:
+        return null;
+    }
+  }
   return (
     <article
       className={cn(
@@ -122,34 +166,35 @@ export function QuestionPaper({
           RULES[template.pageBorder],
         )}
       >
-        <p className="mb-3 text-sm font-semibold">Course Code: {details.courseCode}</p>
         <header
           className={cn(
-            "pb-4",
-            left ? "text-left" : "text-center",
+            "space-y-1 pb-3",
             template.headerDivider === "single" && "border-b",
             template.headerDivider === "double" && "border-b-4",
             RULES[template.headerDivider],
           )}
         >
-          <h2
-            className={cn(
-              "text-2xl leading-tight font-bold tracking-wide sm:text-3xl",
-              template.font === "sans" && "font-sans",
-              template.collegeNameUppercase && "uppercase",
-            )}
-          >
-            {details.collegeName}
-          </h2>
-          <p className="mt-2 text-base font-medium">{details.examType}</p>
-          <p className="mt-1 text-lg font-semibold">{details.subject}</p>
-          <p className="text-base">({details.branch})</p>
+          {headerLayout(template).map((row, i) => {
+            const cells = SIDES.filter((side) => row[side] !== "none");
+            const only = cells.length === 1 ? cells[0] : undefined;
+            if (only) {
+              return (
+                <div key={i} className={ALIGN[only]}>
+                  {slot(row[only])}
+                </div>
+              );
+            }
+            return (
+              <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-baseline gap-x-4">
+                {SIDES.map((side) => (
+                  <div key={side} className={ALIGN[side]}>
+                    {slot(row[side])}
+                  </div>
+                ))}
+              </div>
+            );
+          })}
         </header>
-
-        <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-10 gap-y-1 font-medium">
-          <p>Time: {details.duration}</p>
-          <p>Max Marks: {details.totalMarks}</p>
-        </div>
 
         {extraFields.length > 0 ? (
           <dl className="mt-3 grid grid-cols-1 gap-x-10 gap-y-2 text-sm font-medium sm:grid-cols-2 print:grid-cols-2">
