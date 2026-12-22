@@ -57,8 +57,8 @@ function Section({
   const centered = template.sectionTitleAlign === "center";
   // Part marks are always printed for a split question, so the student sees how the marks divide.
   const showMarks = split || template.marksPosition === "right";
-  const columns = [numberColumn, ...(split ? ["1.75rem"] : []), "minmax(0,1fr)", ...(showMarks ? ["auto"] : [])].join(" ");
   const numberColumn = shared ? "4.5rem" : "2.75rem";
+  const columns = [numberColumn, ...(split ? ["1.75rem"] : []), "minmax(0,1fr)", ...(showMarks ? ["auto"] : [])].join(" ");
   const title = section.kind === "short" ? template.twoMarkSectionTitle : template.tenMarkSectionTitle;
 
   function label(group: number, alternative: number): string {
