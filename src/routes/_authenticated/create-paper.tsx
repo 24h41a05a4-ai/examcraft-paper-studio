@@ -139,12 +139,6 @@ function CreatePaperPage() {
     { kind: "short" as const, marks: marksA, count: two, alternatives: shortChoice ? 2 : 1, parts: noParts },
     { kind: "long" as const, marks: marksB, count: ten, alternatives: longChoice ? 2 : 1, parts: longParts },
   ];
-  // Ready-made ways to split a long question, such as 7+3 and 5+5 for 10 marks.
-  const big = Math.round(marksB * 0.7);
-  const splitIdeas = [
-    ...(big < marksB && big !== marksB / 2 ? [`${big}+${marksB - big}`] : []),
-    ...(marksB % 2 === 0 ? [`${marksB / 2}+${marksB / 2}`] : []),
-  ];
   const partsNeeded = new Map<number, number>();
   for (const m of longParts) partsNeeded.set(m, (partsNeeded.get(m) ?? 0) + ten * (longChoice ? 2 : 1));
   const sum = paperMarks(wanted);
@@ -321,22 +315,14 @@ function CreatePaperPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <Input
                   id="split"
-                  className="w-40"
+                  className="w-56"
                   maxLength={30}
-                  placeholder={splitIdeas[0] ?? "No split"}
+                  placeholder="Type your own split"
                   aria-invalid={!splitRead.ok}
                   aria-describedby="split-help"
                   value={split}
                   onChange={(e) => setSplit(e.target.value)}
                 />
-                {splitIdeas.map((idea) => (
-                  <Button key={idea} type="button" size="sm" variant={split.replace(/\s/g, "") === idea ? "default" : "outline"} onClick={() => setSplit(idea)}>
-                    {idea}
-                  </Button>
-                ))}
-                <Button type="button" size="sm" variant={split.trim() ? "outline" : "default"} onClick={() => setSplit("")}>
-                  No split
-                </Button>
               </div>
               <p id="split-help" className={splitRead.ok ? "text-sm text-muted-foreground" : "text-sm text-destructive"}>
                 {!splitRead.ok
