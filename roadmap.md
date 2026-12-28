@@ -9,3 +9,6 @@
 - [x] Reference for the template can be a picture or a PDF
 - [x] Either/OR choice questions, placed as in the reference paper
 - [x] Split a long question into parts (7+3, 5+5 or any other way)
+
+- [x] GitHub Pages static build, repository base path and Actions deployment workflow
+- [ ] Publish the Lovable backend and allow the GitHub Pages auth redirect URL

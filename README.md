@@ -1,57 +1,38 @@
 # Examcraft Paper Studio
 
-Skip to chat input
-We use cookies to enhance your development experience and keep your data secure. Privacy Policy · Cookie Policy
-
-
-Exam Paper Generator
-
-
-
-Thinking longer...
-i want an application that generates question paper .that includes if i enter a college name you have to design the template and also maintain a database that includes set of questions you have to pick randomly based on the difficulty ok.one thing the questions will be given by the examiner you to provide an field to take a pdf that includes qestions and also field for college name,branch,marks,how many questions of two marks and how many of 10's .and type of examination also
-
-
-
-
-Read the new app setup guidance
-Sure — I'll start setting up your question paper generator now, with the upload of questions, the paper details and the random picking by difficulty.
-
-
-Asked whether they wanted a website or app
-Should the question paper generator be a website or a native app? I'd recommend the website.
-A website
-Before I build anything, I need one choice from you: should this be a website or a native app? I've put the question above — once you pick, I'll build the question paper generator with the PDF upload, the college name, branch, marks, exam type, the number of 2-mark and 10-mark questions, and random picking by difficulty.
-
-
-
-Started building the website
-Great, a website it is. I'm building it now; meanwhile I'll assume each examiner signs in to their own question bank and that the difficulty of each question is worked out automatically from the PDF, until you answer the questions below.
-
-
-Asked about the website requirements
-Should each examiner sign in and have their own private set of questions?
-Yes, sign in
-
-Set up Cloud and reviewed website guidance tyou have to creste frontend part using reactjs
-
-This project was built with [Lovable](https://lovable.dev).
-
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/f5d75d0e-50bf-483b-bb4f-4b912eebe4bd).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+A React + TypeScript question-paper generator. Examiners sign in, upload a PDF of questions, edit marks and difficulty, upload a reference exam paper, and generate a printable paper with random question picking.
 
 ## Development
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+```sh
+bun install
+bun run dev
+```
+
+The default Vite configuration uses Lovable's TanStack Start runtime. It provides the private `/api/exam-ai` server route for PDF question extraction and reference-paper layout reading. The browser only sends the examiner's session token; the AI key stays on the server.
+
+## GitHub Pages
+
+The GitHub Actions workflow at `.github/workflows/deploy.yml` builds the static React app and deploys `dist` to GitHub Pages on pushes to `main` or on a manual workflow run.
+
+The Pages build uses `/examcraft-paper-studio/` as its base path and creates `404.html` so client-side routes work on refresh. To run that build locally:
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+GITHUB_PAGES=true VITE_API_BASE_URL=https://examcraft-paper-studio.lovable.app bun run build
+```
+
+`VITE_API_BASE_URL` must point at the **published** Lovable app, which hosts the private AI route. GitHub Pages cannot host that route itself. The workflow uses `https://examcraft-paper-studio.lovable.app` by default; set the repository variable `EXAMCRAFT_API_URL` to override it.
+
+Before the Pages site's AI features can work:
+
+1. Publish the Lovable app so `https://examcraft-paper-studio.lovable.app/api/exam-ai` is available.
+2. In the repository's **Settings → Pages**, choose **GitHub Actions** as the source.
+3. Add the GitHub Pages URL, including `/examcraft-paper-studio/`, to the backend authentication's allowed redirect URLs for email and social sign-in.
+
+No private key is needed in GitHub Actions. The existing public Lovable Cloud environment values in `.env` are used by the browser.
+
+## Tests
+
+```sh
+bun run test
 ```
