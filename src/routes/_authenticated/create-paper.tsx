@@ -1,6 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
 import { useRef, useState, type FormEvent } from "react";
 import { ImageUp, Loader2, Printer, Shuffle } from "lucide-react";
 import { toast } from "sonner";
@@ -22,7 +21,7 @@ import { referenceStructure, type PaperTemplate } from "@/lib/paper-template";
 import { pdfPagesToJpegDataUrl } from "@/lib/pdf-text";
 import { pictureToJpegDataUrl } from "@/lib/picture";
 import { profileQueryOptions, questionsQueryOptions } from "@/lib/queries";
-import { saveTemplateFromPicture } from "@/lib/questions.functions";
+import { saveTemplateFromPicture } from "@/lib/exam-ai";
 
 export const Route = createFileRoute("/_authenticated/create-paper")({
   head: () => ({
@@ -82,7 +81,6 @@ function CreatePaperPage() {
   const [paper, setPaper] = useState<Paper | null>(null);
 
   const queryClient = useQueryClient();
-  const saveTemplate = useServerFn(saveTemplateFromPicture);
   const pictureInput = useRef<HTMLInputElement>(null);
   const template = profile.paper_template;
 
@@ -102,7 +100,7 @@ function CreatePaperPage() {
   const uploadPicture = useMutation({
     mutationFn: async (file: File) => {
       const imageDataUrl = isPdf(file) ? await pdfPagesToJpegDataUrl(file) : await pictureToJpegDataUrl(file);
-      const result = await saveTemplate({ data: { imageDataUrl } });
+      const result = await saveTemplateFromPicture({ data: { imageDataUrl } });
       if (!result.ok) throw new Error(result.error);
       return result.template;
     },

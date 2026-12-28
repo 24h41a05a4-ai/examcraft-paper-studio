@@ -1,6 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
 import { useRef, useState } from "react";
 import { FileUp, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -12,7 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { readPdfText } from "@/lib/pdf-text";
 import { DIFFICULTIES, DIFFICULTY_LABELS, isDifficulty, splitText } from "@/lib/pick-questions";
 import { QUESTION_LIMIT, questionsQueryOptions } from "@/lib/queries";
-import { importQuestionsFromText } from "@/lib/questions.functions";
+import { importQuestionsFromText } from "@/lib/exam-ai";
 
 export const Route = createFileRoute("/_authenticated/questions")({
   head: () => ({
@@ -67,7 +66,6 @@ const MAX_PDF_BYTES = 20 * 1024 * 1024;
 function QuestionsPage() {
   const queryClient = useQueryClient();
   const { data: questions } = useSuspenseQuery(questionsQueryOptions);
-  const importFn = useServerFn(importQuestionsFromText);
   const fileInput = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<string | null>(null);
 
@@ -86,7 +84,7 @@ function QuestionsPage() {
       let added = 0;
       for (const [i, part] of parts.entries()) {
         setProgress(`Finding questions… part ${i + 1} of ${parts.length}`);
-        const result = await importFn({ data: { text: part, fileName: file.name.slice(0, 200) } });
+        const result = await importQuestionsFromText({ data: { text: part, fileName: file.name.slice(0, 200) } });
         if (!result.ok) {
           if (added > 0) await refresh();
           throw new Error(result.error);

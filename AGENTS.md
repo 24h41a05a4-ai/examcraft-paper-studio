@@ -31,6 +31,7 @@ use the editor.
 
 ## Project rules
 
-- AI reading (questions from PDF text, paper layout from a picture) runs only in `src/lib/*.server.ts`, called from `createServerFn`s behind `requireSupabaseAuth`: the gateway key is server-only and bills the workspace.
+- AI reading (questions from PDF text, paper layout from a picture) runs only in `src/routes/api/exam-ai.ts` and its `src/lib/*.server.ts` helpers, called with the examiner's session token: the gateway key is server-only and bills the workspace.
+- The frontend is a static Vite + React + TanStack Router app; `GITHUB_PAGES=true` selects `/examcraft-paper-studio/` as the Vite and router base path, while local development stays at `/`.
 - PDF text and picture resizing happen in the browser (`src/lib/pdf-text.ts`, `src/lib/picture.ts`), loaded inside event handlers: the server runtime has no PDF or canvas support.
 - Question picking and marks rules stay in pure functions in `src/lib/pick-questions.ts` with tests in `src/test/`: they are the rules the examiner relies on.

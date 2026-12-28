@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { lovable } from "@/integrations/lovable";
 import { supabase } from "@/integrations/supabase/client";
+import { appUrl } from "@/lib/app-url";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -56,7 +57,7 @@ function AuthPage() {
           email,
           password,
           options: {
-            emailRedirectTo: window.location.origin,
+            emailRedirectTo: appUrl(),
             data: { full_name: fullName.trim(), college_name: collegeName.trim() },
           },
         });
@@ -65,7 +66,7 @@ function AuthPage() {
         else setNotice("Check your email and open the confirmation link to finish creating your account.");
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}/reset-password`,
+          redirectTo: appUrl("reset-password"),
         });
         if (error) return void toast.error(error.message);
         setNotice("If an account exists for that email, a link to set a new password is on its way.");
@@ -76,7 +77,7 @@ function AuthPage() {
   }
 
   async function handleProvider(provider: "google" | "lovable") {
-    const result = await lovable.auth.signInWithOAuth(provider, { redirect_uri: window.location.origin });
+    const result = await lovable.auth.signInWithOAuth(provider, { redirect_uri: appUrl() });
     if (result.error) return void toast.error("Sign-in did not complete. Please try again.");
     if (result.redirected) return;
     await navigate({ to: "/questions" });
